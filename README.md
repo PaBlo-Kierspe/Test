@@ -53,6 +53,7 @@ Spalte für **Ersparnisse**.
 - **Buchungen**: Liste nach Tagen, Filter (Einnahmen, Zinsen·Mieten·Dividenden, Ausgaben, Ersparnisse),
   Antippen zum Bearbeiten oder Löschen
 - **Jahr**: Tabelle mit den Spalten Einnahmen · davon passiv · Ausgaben · **Ersparnisse** · Saldo
+- **Vermögenswerte** (beliebig viele): Immobilie mit Wert, Restschuld und Eigenkapital, Gold, Depot, Konto, Krypto u. a.; Nettovermögen mit Aufteilung
 - **Sparen**: Sparguthaben mit Verlauf über 12 Monate und **beliebig viele Sparziele** – jeweils mit Fortschritt, **voraussichtlichem Datum bis zum Erreichen** und optionalem Wunschtermin („Im Plan“ / nötige Sparrate pro Monat)
 - **Monatliche Buchungen** (Gehalt, Miete, Sparplan …) werden automatisch jeden Monat angelegt
 - **Backup** als Datei sichern/laden, Export als CSV für Excel/Numbers

@@ -91,7 +91,7 @@ enum Fmt {
             .replacingOccurrences(of: "€", with: "")
             .replacingOccurrences(of: " ", with: "")
         if s.isEmpty { return nil }
-        if s.contains(",") {
+        if s.contains(",") || s.range(of: #"^-?\d{1,3}(\.\d{3})+$"#, options: .regularExpression) != nil {
             s = s.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".")
         }
         return Double(s)

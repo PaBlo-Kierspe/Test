@@ -160,6 +160,14 @@ th .dot { margin-right: 4px; }
 .pill.warn { background: color-mix(in srgb, var(--c4) 26%, var(--card)); color: var(--fg); }
 .duebox { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; background: var(--bg); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
 .duebox .sub { flex-basis: 100%; }
+.kv { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; }
+.kv span { color: var(--muted); min-width: 0; }
+.kv b { white-space: nowrap; }
+.kv.total { border-top: 1px solid var(--line); padding-top: 10px; font-size: 16px; }
+.kv.total span { color: var(--fg); font-weight: 600; }
+.eqbar { height: 10px; border-radius: 5px; background: var(--neg); overflow: hidden; }
+.eqbar i { display: block; height: 100%; background: var(--inc); border-right: 2px solid var(--card); }
+.ico { flex: none; }
 
 /* settings */
 .field { display: flex; flex-direction: column; gap: 6px; }
@@ -400,6 +408,7 @@ const inArtifact = !/^https?:$/.test(location.protocol) || /claude\.ai|claudeuse
 function normalize() {
   S.settings = Object.assign({ startSavings: 0 }, S.settings || {});
   S.rules = S.rules || [];
+  if (!Array.isArray(S.assets)) S.assets = [];
   if (!Array.isArray(S.goals)) S.goals = S.settings.goal ? [{ id: uid(), name: 'Gesamtes Erspartes', target: S.settings.goal, cat: 'all', due: '' }] : [];
   delete S.settings.goal;
 }
@@ -422,6 +431,10 @@ function demoData() {
     { id: uid(), name: 'Vermögensaufbau', target: 15000, cat: 'all', due: '' },
     { id: uid(), name: 'Urlaub Japan', target: 3000, cat: 'tagesgeld', due: addM(now, 10) },
     { id: uid(), name: 'ETF-Depot', target: 10000, cat: 'etf', due: addM(now, 24) }
+  ], assets: [
+    { id: uid(), type: 'immobilie', name: 'Wohnung Lindenstraße', value: 285000, debt: 162400, note: 'vermietet, Zinsbindung bis 2031', updated: today(), history: [{ d: addM(now, -6) + '-01', v: 279000, debt: 168900 }, { d: today(), v: 285000, debt: 162400 }] },
+    { id: uid(), type: 'depot', name: 'Depot MSCI World', value: 24600, note: '', updated: today(), history: [{ d: today(), v: 24600 }] },
+    { id: uid(), type: 'gold', name: 'Goldmünzen', value: 8350, note: '3 Unzen', updated: today(), history: [{ d: today(), v: 8350 }] }
   ] };
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const add = (ym, day, type, amount, cat, note) => st.entries.push({ id: uid(), type, amount: Math.round(amount * 100) / 100, cat, note, date: `${ym}-${pad(Math.min(day, lastDay(ym)))}` });
@@ -462,7 +475,7 @@ function sums(list) {
 const savingsUntil = ym => S.settings.startSavings + S.entries.filter(e => e.type === 'saving' && e.date.slice(0, 7) <= ym).reduce((a, e) => a + e.amount, 0);
 
 /* ---------- UI state ---------- */
-const U = { tab: 'home', ym: ymNow(), year: +ymNow().slice(0, 4), filter: 'all', sel: null, goalEdit: null };
+const U = { tab: 'home', ym: ymNow(), year: +ymNow().slice(0, 4), filter: 'all', sel: null, goalEdit: null, assetEdit: null };
 try { const t = localStorage.getItem(KEY + '.tab'); if (t) U.tab = t; } catch (e) {}
 const $ = id => document.getElementById(id);
 const main = $('main');
@@ -698,6 +711,84 @@ function goalForm() {
   </section>`;
 }
 
+/* ---------- Vermögenswerte ---------- */
+const ASSET_TYPES = [
+  { id: 'immobilie', name: 'Immobilie', s: 'I', c: 'var(--c4)', debt: true },
+  { id: 'gold', name: 'Gold & Edelmetalle', s: 'Au', c: 'var(--c7)' },
+  { id: 'depot', name: 'Depot / ETF / Aktien', s: 'D', c: 'var(--c1)' },
+  { id: 'konto', name: 'Tagesgeld & Konto', s: '€', c: 'var(--c3)' },
+  { id: 'krypto', name: 'Krypto', s: '₿', c: 'var(--c2)' },
+  { id: 'vorsorge', name: 'Altersvorsorge', s: 'R', c: 'var(--c6)' },
+  { id: 'fahrzeug', name: 'Fahrzeug', s: 'F', c: 'var(--c5)' },
+  { id: 'sonstiges', name: 'Sonstiges', s: '·', c: 'var(--c8)' }
+];
+const assetType = id => ASSET_TYPES.find(t => t.id === id) || ASSET_TYPES[ASSET_TYPES.length - 1];
+const assetDebt = a => assetType(a.type).debt ? (a.debt || 0) : 0;
+const dShort = iso => iso ? new Date(iso + (iso.length === 10 ? 'T12:00' : '')).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+
+function assetSummary() {
+  const gross = S.assets.reduce((a, x) => a + x.value, 0);
+  const debt = S.assets.reduce((a, x) => a + assetDebt(x), 0);
+  const byType = ASSET_TYPES.map(t => ({ t, v: S.assets.filter(a => a.type === t.id).reduce((s, a) => s + a.value, 0) })).filter(x => x.v > 0);
+  return { gross, debt, net: gross - debt, byType };
+}
+
+function assetCard(a) {
+  const t = assetType(a.type), debt = assetDebt(a), equity = a.value - debt;
+  const h = a.history || [];
+  const prev = h.length > 1 ? h[h.length - 2] : null;
+  const diff = prev ? (a.value - assetDebt(a)) - (prev.v - (t.debt ? (prev.debt || 0) : 0)) : null;
+  return `<section class="card">
+    <div class="row"><div class="row" style="justify-content:flex-start;min-width:0"><span class="ico" style="background:${t.c}">${t.s}</span><div style="min-width:0"><div class="gname">${esc(a.name || t.name)}</div><span class="sub">${esc(t.name)}${a.note ? ' · ' + esc(a.note) : ''}</span></div></div>
+      <button class="chip" data-act="editasset" data-id="${a.id}" style="background:var(--chip)">Bearbeiten</button></div>
+    ${t.debt ? `
+      <div class="kv"><span>Aktueller Wert</span><b>${fmt(a.value)}</b></div>
+      <div class="kv"><span>Restschuld</span><b style="color:var(--neg)">− ${fmt(debt)}</b></div>
+      <div class="kv total"><span>Eigenkapital</span><b>${fmt(equity)}</b></div>
+      <div class="eqbar" role="img" aria-label="Eigenkapitalanteil ${a.value ? Math.round(equity / a.value * 100) : 0} Prozent"><i style="width:${a.value ? Math.max(0, Math.min(100, equity / a.value * 100)).toFixed(1) : 0}%"></i></div>
+      <div class="legend"><span><i class="dot" style="background:var(--inc)"></i>Eigenkapital ${a.value ? Math.round(equity / a.value * 100) : 0} %</span><span><i class="dot" style="background:var(--neg)"></i>Finanziert ${a.value ? Math.round(debt / a.value * 100) : 0} %</span></div>`
+    : `<div style="font:700 24px/1.1 var(--font-d)">${fmt(a.value)}</div>`}
+    <p class="sub">Stand ${esc(dShort(a.updated))}${diff ? ` · <span style="color:${diff > 0 ? 'var(--inc)' : 'var(--neg)'}">${diff > 0 ? '+' : '−'} ${fmt(Math.abs(diff))}</span> seit ${esc(dShort(prev.d))}` : ''}</p>
+  </section>`;
+}
+
+function assetForm() {
+  const isNew = U.assetEdit === 'new';
+  const a = isNew ? { type: 'immobilie', name: '', value: '', debt: '', note: '' } : S.assets.find(x => x.id === U.assetEdit);
+  if (!a) return '';
+  const num = v => v === '' || v == null ? '' : String(v).replace('.', ',');
+  return `<section class="card" id="assetform">
+    <h2>${isNew ? 'Neuer Vermögenswert' : 'Vermögenswert bearbeiten'}</h2>
+    <div class="field"><span class="lab">Art</span><div class="cats" id="atype">${ASSET_TYPES.map(t => `<input type="radio" name="atype" id="at-${t.id}" value="${t.id}" ${a.type === t.id ? 'checked' : ''}><label for="at-${t.id}">${esc(t.name)}</label>`).join('')}</div></div>
+    <div class="field"><label for="aname">Bezeichnung</label><input class="input" id="aname" maxlength="40" placeholder="z. B. Wohnung Lindenstraße, 10 Unzen Gold, Depot Sparkasse" value="${esc(a.name)}"></div>
+    <div class="field"><label for="avalue">Aktueller Wert (€)</label><input class="input" id="avalue" inputmode="decimal" placeholder="250.000" value="${num(a.value)}"></div>
+    <div class="field" id="adebtfield" ${assetType(a.type).debt ? '' : 'hidden'}><label for="adebt">Aktuelle Verbindlichkeiten / Restschuld (€)</label><input class="input" id="adebt" inputmode="decimal" placeholder="0" value="${num(a.debt)}">
+      <span class="sub">Offener Kreditbetrag laut Bank. Daraus berechnet die App dein Eigenkapital.</span></div>
+    <div class="field"><label for="anote">Notiz (optional)</label><input class="input" id="anote" maxlength="60" placeholder="z. B. Menge, Bank, Zinsbindung bis 2031" value="${esc(a.note || '')}"></div>
+    <p id="aerr" class="sub" style="color:var(--neg)" hidden></p>
+    <div class="btnrow"><button class="btn" data-act="cancelasset">Abbrechen</button><button class="btn primary" data-act="saveasset">Speichern</button></div>
+    ${isNew ? '' : '<button class="btn danger" data-act="delasset">Vermögenswert löschen</button>'}
+  </section>`;
+}
+
+function assetSection() {
+  const sum = assetSummary();
+  const total = sum.gross || 1;
+  return `<div class="row" style="padding:4px 4px 0"><span class="day" style="padding:0">Vermögenswerte</span>${U.assetEdit ? '' : `<button class="chip" data-act="newasset" style="background:var(--ink);color:var(--ink-fg)">+ Vermögenswert</button>`}</div>
+  ${S.assets.length ? `<section class="card">
+    <h2>Nettovermögen</h2>
+    <div style="font:700 32px/1.1 var(--font-d);letter-spacing:-.02em">${fmt(sum.net)}</div>
+    <div class="kv"><span>Vermögenswerte</span><b>${fmt(sum.gross)}</b></div>
+    ${sum.debt ? `<div class="kv"><span>Verbindlichkeiten</span><b style="color:var(--neg)">− ${fmt(sum.debt)}</b></div>` : ''}
+    <div class="flow" style="background:var(--chip)" role="img" aria-label="Aufteilung der Vermögenswerte">${sum.byType.map(x => `<i style="width:${(x.v / total * 100).toFixed(2)}%;background:${x.t.c}"></i>`).join('')}</div>
+    <div class="catlist">${sum.byType.map(x => `<div class="ci"><i class="dot" style="background:${x.t.c}"></i><span><span>${esc(x.t.name)}</span><small>${Math.round(x.v / total * 100)} %</small></span><b>${fmt(x.v)}</b></div>`).join('')}</div>
+    <p class="sub">Getrennt von deinem Sparguthaben aus den Buchungen (${fmt(savingsUntil(ymNow()))}). Trage dein Depot nur an einer Stelle ein, damit nichts doppelt zählt.</p>
+  </section>` : ''}
+  ${U.assetEdit === 'new' ? assetForm() : ''}
+  ${S.assets.map(a => U.assetEdit === a.id ? assetForm() : assetCard(a)).join('')}
+  ${!S.assets.length && !U.assetEdit ? `<div class="card empty"><b>Noch keine Vermögenswerte</b>Füge Immobilien, Gold, dein Depot oder anderes hinzu. Bei Immobilien trägst du Wert und Restschuld ein und siehst dein Eigenkapital.</div>` : ''}`;
+}
+
 function viewSave() {
   const bal = savingsUntil(ymNow() > U.ym ? U.ym : ymNow());
   const months = Array.from({ length: 12 }, (_, i) => addM(U.ym, i - 11));
@@ -712,6 +803,7 @@ function viewSave() {
     ${savingsLine(months)}
     <p class="sub">Inklusive Startguthaben von ${fmt(S.settings.startSavings)}.</p>
   </section>
+  ${assetSection()}
   <div class="row" style="padding:4px 4px 0"><span class="day" style="padding:0">Sparziele</span>${U.goalEdit ? '' : `<button class="chip" data-act="newgoal" style="background:var(--ink);color:var(--ink-fg)">+ Sparziel</button>`}</div>
   ${U.goalEdit === 'new' ? goalForm() : ''}
   ${S.goals.map(g => U.goalEdit === g.id ? goalForm() : goalCard(g)).join('')}
@@ -766,7 +858,7 @@ function render() {
 /* ---------- events ---------- */
 $('tabs').addEventListener('click', e => {
   const b = e.target.closest('button[data-tab]'); if (!b) return;
-  U.tab = b.dataset.tab; U.goalEdit = null; try { localStorage.setItem(KEY + '.tab', U.tab); } catch (err) {}
+  U.tab = b.dataset.tab; U.goalEdit = null; U.assetEdit = null; try { localStorage.setItem(KEY + '.tab', U.tab); } catch (err) {}
   render(); window.scrollTo(0, 0);
 });
 $('prev').onclick = () => { if (U.tab === 'year') U.year--; else U.ym = addM(U.ym, -1); render(); };
@@ -786,15 +878,45 @@ main.addEventListener('click', e => {
   const a = e.target.closest('[data-act]'); if (!a) return;
   const act = a.dataset.act;
   if (act === 'filter') { U.filter = a.dataset.f; U.tab = 'list'; render(); }
-  if (act === 'cleardemo') { S.entries = []; S.rules = []; S.goals = []; S.demo = false; S.settings.startSavings = 0; render(); toast('Bereit. Erfasse deine erste Buchung mit +'); }
+  if (act === 'cleardemo') { S.entries = []; S.rules = []; S.goals = []; S.assets = []; S.demo = false; S.settings.startSavings = 0; render(); toast('Bereit. Erfasse deine erste Buchung mit +'); }
   if (act === 'loaddemo') { S = demoData(); render(); }
   if (act === 'savesettings') {
     const s = parseAmt($('start').value);
     if (isNaN(s)) return toast('Bitte einen gültigen Betrag eingeben');
     S.settings.startSavings = s; persist(); toast('Gespeichert');
   }
-  if (act === 'newgoal') { U.goalEdit = 'new'; render(); $('gname').focus(); }
-  if (act === 'editgoal') { U.goalEdit = a.dataset.id; render(); $('goalform').scrollIntoView({ block: 'center' }); }
+  if (act === 'newasset') { U.assetEdit = 'new'; U.goalEdit = null; render(); $('assetform').scrollIntoView({ block: 'start' }); }
+  if (act === 'editasset') { U.assetEdit = a.dataset.id; U.goalEdit = null; render(); $('assetform').scrollIntoView({ block: 'start' }); }
+  if (act === 'cancelasset') { U.assetEdit = null; render(); }
+  if (act === 'saveasset') {
+    const type = (main.querySelector('input[name=atype]:checked') || {}).value || 'sonstiges';
+    const name = $('aname').value.trim(), value = parseAmt($('avalue').value), note = $('anote').value.trim();
+    const debtRaw = $('adebt').value.trim(), debt = assetType(type).debt ? (debtRaw === '' ? 0 : parseAmt(debtRaw)) : 0;
+    const aerr = m => { $('aerr').textContent = m; $('aerr').hidden = false; };
+    if (!(value >= 0)) return aerr('Bitte den aktuellen Wert eingeben, z. B. 250.000.');
+    if (!(debt >= 0)) return aerr('Bitte die Restschuld als Zahl eingeben, oder 0, wenn nichts mehr offen ist.');
+    const point = { d: today(), v: value, debt };
+    if (U.assetEdit === 'new') {
+      if (S.demo) { S.entries = []; S.rules = []; S.goals = []; S.assets = []; S.settings.startSavings = 0; S.demo = false; }
+      S.assets.push({ id: uid(), type, name, value, debt, note, updated: today(), history: [point] });
+    } else {
+      const x = S.assets.find(z => z.id === U.assetEdit);
+      x.history = x.history || [];
+      const changed = x.value !== value || (x.debt || 0) !== debt;
+      Object.assign(x, { type, name, value, debt, note });
+      if (changed) {
+        x.updated = today();
+        if (x.history.length && x.history[x.history.length - 1].d === today()) x.history[x.history.length - 1] = point; else x.history.push(point);
+      }
+    }
+    U.assetEdit = null; render(); toast('Vermögenswert gespeichert');
+  }
+  if (act === 'delasset') {
+    if (a.dataset.armed !== '1') { a.dataset.armed = '1'; a.textContent = 'Zum Löschen nochmal tippen'; return; }
+    S.assets = S.assets.filter(x => x.id !== U.assetEdit); U.assetEdit = null; render(); toast('Vermögenswert gelöscht');
+  }
+  if (act === 'newgoal') { U.goalEdit = 'new'; U.assetEdit = null; render(); $('gname').focus(); }
+  if (act === 'editgoal') { U.goalEdit = a.dataset.id; U.assetEdit = null; render(); $('goalform').scrollIntoView({ block: 'center' }); }
   if (act === 'cancelgoal') { U.goalEdit = null; render(); }
   if (act === 'savegoal') {
     const name = $('gname').value.trim(), target = parseAmt($('gtarget').value), due = $('gdue').value, cat = $('gcat').value;
@@ -815,7 +937,7 @@ main.addEventListener('click', e => {
     $('confirmbox').innerHTML = `<div class="confirm"><b>Wirklich alle Buchungen löschen?</b><span class="sub">Das lässt sich nicht rückgängig machen. Sichere vorher ein Backup.</span><div class="btnrow"><button class="btn" data-act="nowipe">Behalten</button><button class="btn primary" data-act="wipe">Löschen</button></div></div>`;
   }
   if (act === 'nowipe') $('confirmbox').innerHTML = '';
-  if (act === 'wipe') { S = { entries: [], rules: [], goals: [], settings: S.settings, demo: false }; render(); toast('Alle Daten gelöscht'); }
+  if (act === 'wipe') { S = { entries: [], rules: [], goals: [], assets: [], settings: S.settings, demo: false }; render(); toast('Alle Daten gelöscht'); }
   if (act === 'export') saveFile(`kassenbuch-backup-${today()}.json`, JSON.stringify(S, null, 1), 'application/json').then(ok => { if (ok) { S.settings.lastBackup = new Date().toISOString(); persist(); render(); toast('Backup gesichert'); } });
   if (act === 'csv') {
     const rows = [['Datum', 'Art', 'Kategorie', 'Betrag', 'Notiz']].concat(
@@ -825,6 +947,9 @@ main.addEventListener('click', e => {
   if (act === 'import') $('importfile').click();
 });
 
+main.addEventListener('change', e => {
+  if (e.target.name === 'atype') { const f = $('adebtfield'); if (f) f.hidden = !assetType(e.target.value).debt; }
+});
 $('importfile').addEventListener('change', async ev => {
   const f = ev.target.files[0]; if (!f) return;
   try {
@@ -849,7 +974,7 @@ async function saveFile(name, text, type) {
 }
 
 let tt; function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2200); }
-const parseAmt = s => { s = String(s).trim().replace(/\s|€/g, ''); if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); return s === '' ? NaN : Number(s); };
+const parseAmt = s => { s = String(s).trim().replace(/\s|€/g, ''); if (s.includes(',') || /^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); return s === '' ? NaN : Number(s); };
 
 /* ---------- sheet ---------- */
 const form = $('form');
@@ -895,7 +1020,7 @@ form.addEventListener('submit', e => {
     Object.assign(U.sel, data);
     if (U.sel.rule) { const r = S.rules.find(r => r.id === U.sel.rule); if (r) Object.assign(r, { type: data.type, cat: data.cat, amount, note: data.note }); }
   } else {
-    if (S.demo) { S.entries = []; S.rules = []; S.goals = []; S.settings.startSavings = 0; S.demo = false; setTimeout(() => toast('Beispieldaten entfernt, deine Buchung ist gespeichert'), 2300); }
+    if (S.demo) { S.entries = []; S.rules = []; S.goals = []; S.assets = []; S.settings.startSavings = 0; S.demo = false; setTimeout(() => toast('Beispieldaten entfernt, deine Buchung ist gespeichert'), 2300); }
     const entry = Object.assign({ id: uid() }, data);
     if ($('recurring').checked) {
       const r = { id: uid(), type: data.type, cat: data.cat, amount, note: data.note, day: +data.date.slice(8), next: addM(data.date.slice(0, 7), 1) };
