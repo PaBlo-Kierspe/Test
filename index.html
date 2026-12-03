@@ -163,6 +163,8 @@ th .dot { margin-right: 4px; }
 .kv { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; }
 .kv span { color: var(--muted); min-width: 0; }
 .kv b { white-space: nowrap; }
+.wealth[data-act] { cursor: pointer; }
+.wealth .kv span { display: inline-flex; align-items: center; gap: 6px; }
 .kv.total { border-top: 1px solid var(--line); padding-top: 10px; font-size: 16px; }
 .kv.total span { color: var(--fg); font-weight: 600; }
 .eqbar { height: 10px; border-radius: 5px; background: var(--neg); overflow: hidden; }
@@ -433,8 +435,8 @@ function demoData() {
     { id: uid(), name: 'ETF-Depot', target: 10000, cat: 'etf', due: addM(now, 24) }
   ], assets: [
     { id: uid(), type: 'immobilie', name: 'Wohnung Lindenstraße', value: 285000, debt: 162400, note: 'vermietet, Zinsbindung bis 2031', updated: today(), history: [{ d: addM(now, -6) + '-01', v: 279000, debt: 168900 }, { d: today(), v: 285000, debt: 162400 }] },
-    { id: uid(), type: 'depot', name: 'Depot MSCI World', value: 24600, note: '', updated: today(), history: [{ d: today(), v: 24600 }] },
-    { id: uid(), type: 'gold', name: 'Goldmünzen', value: 8350, note: '3 Unzen', updated: today(), history: [{ d: today(), v: 8350 }] }
+    { id: uid(), type: 'depot', name: 'Depot MSCI World', value: 24600, note: '', updated: today(), history: [{ d: addM(now, -9) + '-01', v: 19800 }, { d: addM(now, -4) + '-01', v: 22100 }, { d: today(), v: 24600 }] },
+    { id: uid(), type: 'gold', name: 'Goldmünzen', value: 8350, note: '3 Unzen', updated: today(), history: [{ d: addM(now, -11) + '-01', v: 7100 }, { d: addM(now, -5) + '-01', v: 7900 }, { d: today(), v: 8350 }] }
   ] };
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const add = (ym, day, type, amount, cat, note) => st.entries.push({ id: uid(), type, amount: Math.round(amount * 100) / 100, cat, note, date: `${ym}-${pad(Math.min(day, lastDay(ym)))}` });
@@ -516,21 +518,60 @@ function monthBars(months) {
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Einnahmen, Ausgaben und Ersparnisse der letzten 6 Monate" id="bars">${g}</svg>`;
 }
 
-function savingsLine(months) {
-  const W = 340, H = 150, L = 44, B = 22, T = 14;
-  const pts = months.map(ym => ({ ym, v: savingsUntil(ym) }));
-  const max = niceMax(Math.max(...pts.map(p => p.v), 1));
+function lineChart(months, fn, color, label) {
+  const W = 340, H = 150, L = 48, B = 22, T = 14;
+  const pts = months.map(ym => ({ ym, v: fn(ym) }));
+  const maxV = Math.max(...pts.map(p => p.v), 1), minV = Math.min(...pts.map(p => p.v), 0);
+  const lo = minV < 0 ? -niceMax(-minV) : 0, hi = niceMax(maxV), span = hi - lo || 1;
   const ih = H - B - T, step = (W - L - 10) / (pts.length - 1 || 1);
-  const X = i => L + 4 + i * step, Y = v => T + ih - v / max * ih;
+  const X = i => L + 4 + i * step, Y = v => T + ih - (v - lo) / span * ih;
   let g = '';
-  for (let i = 0; i <= 4; i++) { const v = max * i / 4, yy = Y(v); g += `<line x1="${L}" x2="${W}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="${L - 6}" y="${yy + 4}" text-anchor="end">${fmtK(v)}</text>`; }
+  for (let i = 0; i <= 4; i++) { const v = lo + span * i / 4, yy = Y(v); g += `<line x1="${L}" x2="${W}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="${L - 6}" y="${yy + 4}" text-anchor="end">${fmtK(v)}</text>`; }
   const line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(p.v).toFixed(1)}`).join('');
-  g += `<path d="${line}L${X(pts.length - 1)},${T + ih}L${X(0)},${T + ih}Z" fill="var(--sav)" opacity=".13"/>`;
-  g += `<path d="${line}" fill="none" stroke="var(--sav)" stroke-width="2" stroke-linejoin="round"/>`;
+  const base = Y(Math.max(lo, 0));
+  g += `<path d="${line}L${X(pts.length - 1)},${base}L${X(0)},${base}Z" fill="${color}" opacity=".13"/>`;
+  g += `<path d="${line}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>`;
   pts.forEach((p, i) => { if (i % 2 === (pts.length - 1) % 2) g += `<text x="${X(i)}" y="${H - 6}" text-anchor="middle">${mShort(p.ym)}</text>`; });
   const last = pts[pts.length - 1];
-  g += `<circle cx="${X(pts.length - 1)}" cy="${Y(last.v)}" r="5" fill="var(--sav)" stroke="var(--card)" stroke-width="2"/>`;
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Entwicklung des Sparguthabens">${g}</svg>`;
+  g += `<circle cx="${X(pts.length - 1)}" cy="${Y(last.v)}" r="5" fill="${color}" stroke="var(--card)" stroke-width="2"/>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${g}</svg>`;
+}
+const savingsLine = months => lineChart(months, savingsUntil, 'var(--sav)', 'Entwicklung des Sparguthabens');
+
+/* ---------- Gesamtvermögen ---------- */
+/* Wert eines Vermögenswerts zum Monatsende: letzter erfasster Stand bis dahin */
+function assetAt(a, ym) {
+  const end = `${ym}-31`;
+  const all = a.history && a.history.length ? a.history : [{ d: a.updated || today(), v: a.value, debt: a.debt || 0 }];
+  const h = all.filter(p => p.d <= end);
+  /* vor dem ersten erfassten Stand: ersten Stand ansetzen (sonst springt die Kurve beim Erfassen) */
+  const p = h.length ? h[h.length - 1] : all[0];
+  return { v: p.v, debt: assetType(a.type).debt ? (p.debt || 0) : 0 };
+}
+function wealthAt(ym) {
+  const sav = S.settings.wealthSavings !== false ? savingsUntil(ym) : 0;
+  let v = 0, debt = 0;
+  for (const a of S.assets) { const x = assetAt(a, ym); v += x.v; debt += x.debt; }
+  return { sav, assets: v, debt, total: sav + v - debt };
+}
+function wealthCard(withToggle) {
+  const ym = U.ym > ymNow() ? ymNow() : U.ym;
+  const w = wealthAt(ym), before = wealthAt(addM(ym, -12));
+  const months = Array.from({ length: 12 }, (_, i) => addM(ym, i - 11));
+  const diff = w.total - before.total;
+  const incl = S.settings.wealthSavings !== false;
+  return `<section class="card wealth" ${withToggle ? '' : 'data-act="gosave" role="button" tabindex="0" aria-label="Gesamtvermögen, Details im Bereich Sparen"'}>
+    <div class="row"><h2>Gesamtvermögen · ${esc(mLong(ym))}</h2>${withToggle ? '' : '<span class="sub" style="white-space:nowrap">Details ›</span>'}</div>
+    <div style="font:700 34px/1.1 var(--font-d);letter-spacing:-.02em;${w.total < 0 ? 'color:var(--neg)' : ''}">${fmt(w.total)}</div>
+    <span class="sub">${S.entries.length || S.assets.length ? `<span style="color:${diff >= 0 ? 'var(--inc)' : 'var(--neg)'};font-weight:600">${diff >= 0 ? '+' : '−'} ${fmt(Math.abs(diff))}</span> in 12 Monaten` : ''}</span>
+    <div class="kv"><span><i class="dot" style="background:var(--sav)"></i> Sparguthaben${incl ? '' : ' (nicht eingerechnet)'}</span><b>${fmt(incl ? w.sav : savingsUntil(ym))}</b></div>
+    <div class="kv"><span><i class="dot" style="background:var(--c4)"></i> Vermögenswerte</span><b>${fmt(w.assets)}</b></div>
+    ${w.debt ? `<div class="kv"><span><i class="dot" style="background:var(--neg)"></i> Verbindlichkeiten</span><b style="color:var(--neg)">− ${fmt(w.debt)}</b></div>` : ''}
+    <div class="kv total"><span>Gesamtvermögen</span><b>${fmt(w.total)}</b></div>
+    ${lineChart(months, m => wealthAt(m).total, 'var(--c7)', 'Entwicklung des Gesamtvermögens')}
+    ${S.assets.length ? '<p class="sub">Vermögenswerte zählen in der Kurve mit dem jeweils letzten erfassten Stand. Aktualisiere ihre Werte ab und zu, dann zeigt die Kurve echte Veränderungen.</p>' : ''}
+    ${withToggle ? `<label class="toggle" for="wsav"><span>Sparguthaben aus Buchungen einrechnen<br><small style="color:var(--muted)">Ausschalten, wenn dein Erspartes schon als Vermögenswert (z. B. Depot) erfasst ist, damit nichts doppelt zählt.</small></span><input type="checkbox" id="wsav" ${incl ? 'checked' : ''}></label>` : ''}
+  </section>`;
 }
 
 function ring(p) {
@@ -588,6 +629,7 @@ function viewHome() {
   <div class="tiles">
     ${['income', 'expense', 'saving'].map(k => `<button class="tile" data-act="filter" data-f="${k}"><span class="lbl"><i class="dot" style="background:${TYPE[k].color}"></i>${TYPE[k].name}</span><span class="val">${fmt(t[k])}</span><span class="delta">${delta(t[k], prev[k])}</span></button>`).join('')}
   </div>
+  ${wealthCard(false)}
   <section class="card">
     <div class="row"><h2>Passives Einkommen</h2><span class="sub">${t.income ? Math.round(t.passive / t.income * 100) : 0} % der Einnahmen</span></div>
     <div class="hbar">${pas.map(p => `<div class="hb"><div class="row"><span><i class="dot" style="background:${p.c}"></i> ${p.n}</span><b>${fmt(p.v)}</b></div><div class="track"><i style="width:${(p.v / pMax * 100).toFixed(1)}%;background:${p.c}"></i></div></div>`).join('')}</div>
@@ -776,7 +818,7 @@ function assetSection() {
   const total = sum.gross || 1;
   return `<div class="row" style="padding:4px 4px 0"><span class="day" style="padding:0">Vermögenswerte</span>${U.assetEdit ? '' : `<button class="chip" data-act="newasset" style="background:var(--ink);color:var(--ink-fg)">+ Vermögenswert</button>`}</div>
   ${S.assets.length ? `<section class="card">
-    <h2>Nettovermögen</h2>
+    <h2>Vermögenswerte netto</h2>
     <div style="font:700 32px/1.1 var(--font-d);letter-spacing:-.02em">${fmt(sum.net)}</div>
     <div class="kv"><span>Vermögenswerte</span><b>${fmt(sum.gross)}</b></div>
     ${sum.debt ? `<div class="kv"><span>Verbindlichkeiten</span><b style="color:var(--neg)">− ${fmt(sum.debt)}</b></div>` : ''}
@@ -797,6 +839,7 @@ function viewSave() {
   const bMax = Math.max(...by.map(b => b.v), 1);
   const list = inMonth(U.ym).filter(e => e.type === 'saving').sort((a, b) => b.date.localeCompare(a.date));
   return `${banner()}
+  ${wealthCard(true)}
   <section class="card">
     <h2>Sparguthaben Ende ${esc(mLong(U.ym))}</h2>
     <div style="font:700 32px/1.1 var(--font-d);letter-spacing:-.02em">${fmt(bal)}</div>
@@ -885,6 +928,7 @@ main.addEventListener('click', e => {
     if (isNaN(s)) return toast('Bitte einen gültigen Betrag eingeben');
     S.settings.startSavings = s; persist(); toast('Gespeichert');
   }
+  if (act === 'gosave') { U.tab = 'save'; try { localStorage.setItem(KEY + '.tab', U.tab); } catch (err) {} render(); window.scrollTo(0, 0); return; }
   if (act === 'newasset') { U.assetEdit = 'new'; U.goalEdit = null; render(); $('assetform').scrollIntoView({ block: 'start' }); }
   if (act === 'editasset') { U.assetEdit = a.dataset.id; U.goalEdit = null; render(); $('assetform').scrollIntoView({ block: 'start' }); }
   if (act === 'cancelasset') { U.assetEdit = null; render(); }
@@ -948,6 +992,7 @@ main.addEventListener('click', e => {
 });
 
 main.addEventListener('change', e => {
+  if (e.target.id === 'wsav') { S.settings.wealthSavings = e.target.checked; render(); return; }
   if (e.target.name === 'atype') { const f = $('adebtfield'); if (f) f.hidden = !assetType(e.target.value).debt; }
 });
 $('importfile').addEventListener('change', async ev => {
@@ -1008,7 +1053,7 @@ function closeSheet() {
 }
 $('fab').onclick = () => openSheet();
 $('cancel').onclick = closeSheet; $('scrim').onclick = closeSheet;
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet').hidden) closeSheet(); });
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset && e.target.dataset.act === 'gosave') { e.preventDefault(); e.target.click(); } if (e.key === 'Escape' && !$('sheet').hidden) closeSheet(); });
 form.addEventListener('submit', e => {
   e.preventDefault();
   const amount = Math.round(parseAmt($('amount').value) * 100) / 100;
