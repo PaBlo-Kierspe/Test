@@ -174,6 +174,9 @@ input[type=date]::-webkit-date-and-time-value { text-align: left; }
 .btnrow { display: flex; gap: 8px; flex-wrap: wrap; }
 .btnrow .btn { flex: 1 1 140px; }
 .banner { background: color-mix(in srgb, var(--c4) 18%, var(--card)); border-radius: var(--r); padding: 12px 14px; display: flex; gap: 10px; align-items: center; justify-content: space-between; font-size: 14px; }
+.banner.warn { background: color-mix(in srgb, var(--neg) 14%, var(--card)); }
+.banner .bbtns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.banner button.ghost { background: transparent; color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--line); }
 .banner button { border: 0; background: var(--ink); color: var(--ink-fg); border-radius: 999px; padding: 7px 12px; font-weight: 600; font-size: 13px; white-space: nowrap; }
 
 /* tab bar */
@@ -359,10 +362,41 @@ function load() {
   try { const raw = localStorage.getItem(KEY); if (raw) return JSON.parse(raw); } catch (e) {}
   return null;
 }
-function persist() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+function persist() {
+  const json = JSON.stringify(S);
+  try { localStorage.setItem(KEY, json); } catch (e) {}
+  if (!S.demo) idbSet(json);
+}
+/* Zweite Kopie in IndexedDB: falls localStorage geleert wird, wird von hier wiederhergestellt */
+function idb() {
+  return new Promise((res, rej) => {
+    try {
+      const r = indexedDB.open('kassenbuch', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    } catch (e) { rej(e); }
+  });
+}
+let idbTimer;
+function idbSet(json) {
+  clearTimeout(idbTimer);
+  idbTimer = setTimeout(() => idb().then(db => { db.transaction('kv', 'readwrite').objectStore('kv').put(json, KEY); }).catch(() => {}), 300);
+}
+function idbGet() {
+  return idb().then(db => new Promise(res => {
+    const r = db.transaction('kv').objectStore('kv').get(KEY);
+    r.onsuccess = () => res(r.result || null); r.onerror = () => res(null);
+  })).catch(() => null);
+}
 let S = load();
-if (!S || !Array.isArray(S.entries)) { S = demoData(); }
+const hadLocal = !!(S && Array.isArray(S.entries));
+if (!hadLocal) { S = demoData(); }
 normalize();
+/* Browser bitten, die Daten nicht automatisch zu löschen */
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+const inArtifact = !/^https?:$/.test(location.protocol) || /claude\.ai|claudeusercontent/.test(location.hostname) || window.top !== window.self;
 function normalize() {
   S.settings = Object.assign({ startSavings: 0 }, S.settings || {});
   S.rules = S.rules || [];
@@ -496,7 +530,20 @@ function ring(p) {
 
 /* ---------- views ---------- */
 function banner() {
-  return S.demo ? `<div class="banner"><span>Du siehst <b>Beispieldaten</b>, damit du die App kennenlernst.</span><button data-act="cleardemo">Leeren &amp; starten</button></div>` : '';
+  let h = '';
+  if (isIOS && !standalone && !inArtifact) {
+    h += `<div class="banner warn"><span><b>Achtung:</b> Du nutzt Kassenbuch im Safari-Tab. Safari löscht hier gespeicherte Daten nach 7 Tagen ohne Besuch, und das Icon auf dem Home-Bildschirm hat einen <b>eigenen</b> Speicher. Öffne Kassenbuch immer über das Icon.</span></div>`;
+  }
+  if (S.demo) {
+    h += `<div class="banner"><span>Du siehst <b>Beispieldaten</b>. Hast du ein Backup? Dann lade es hier.</span><span class="bbtns"><button data-act="import" class="ghost">Backup laden</button><button data-act="cleardemo">Leeren &amp; starten</button></span></div>`;
+  } else if (S.entries.length) {
+    const last = S.settings.lastBackup;
+    const days = last ? Math.floor((Date.now() - new Date(last).getTime()) / 864e5) : null;
+    if (days === null || days >= 7) {
+      h += `<div class="banner"><span>${days === null ? 'Du hast noch <b>kein Backup</b> gesichert.' : `Letztes Backup vor <b>${days} Tagen</b>.`} Sichere es in iCloud Drive, damit nichts verloren geht.</span><button data-act="export">Backup sichern</button></div>`;
+    }
+  }
+  return h;
 }
 
 function viewHome() {
@@ -769,7 +816,7 @@ main.addEventListener('click', e => {
   }
   if (act === 'nowipe') $('confirmbox').innerHTML = '';
   if (act === 'wipe') { S = { entries: [], rules: [], goals: [], settings: S.settings, demo: false }; render(); toast('Alle Daten gelöscht'); }
-  if (act === 'export') saveFile(`kassenbuch-backup-${today()}.json`, JSON.stringify(S, null, 1), 'application/json');
+  if (act === 'export') saveFile(`kassenbuch-backup-${today()}.json`, JSON.stringify(S, null, 1), 'application/json').then(ok => { if (ok) { S.settings.lastBackup = new Date().toISOString(); persist(); render(); toast('Backup gesichert'); } });
   if (act === 'csv') {
     const rows = [['Datum', 'Art', 'Kategorie', 'Betrag', 'Notiz']].concat(
       [...S.entries].sort((a, b) => a.date.localeCompare(b.date)).map(e => [e.date, TYPE[e.type].one, catOf(e.type, e.cat).name, (e.type === 'expense' ? -e.amount : e.amount).toFixed(2).replace('.', ','), e.note || '']));
@@ -792,10 +839,13 @@ $('importfile').addEventListener('change', async ev => {
 async function saveFile(name, text, type) {
   const file = new File([text], name, { type });
   try {
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; }
-  } catch (e) { if (e.name === 'AbortError') return; }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name;
-  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return true; }
+  } catch (e) { if (e.name === 'AbortError') return false; }
+  try {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    return true;
+  } catch (e) { return false; }
 }
 
 let tt; function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2200); }
@@ -864,6 +914,17 @@ $('del').onclick = () => {
 };
 
 render();
+/* localStorage leer, aber Kopie in IndexedDB vorhanden? Dann wiederherstellen. */
+if (!hadLocal) {
+  idbGet().then(json => {
+    if (!json) return;
+    try {
+      const d = JSON.parse(json);
+      if (!Array.isArray(d.entries) || d.demo) return;
+      S = d; normalize(); render(); toast(`${S.entries.length} ${S.entries.length === 1 ? "Buchung" : "Buchungen"} wiederhergestellt`);
+    } catch (e) {}
+  });
+}
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) { navigator.serviceWorker.register('sw.js').catch(() => {}); }
 })();
 </script>
