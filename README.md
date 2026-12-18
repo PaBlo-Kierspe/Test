@@ -1,4 +1,4 @@
-# Kassenbuch – Einnahmen, Ausgaben & Ersparnisse fürs iPhone
+# Finanziell Frei – Einnahmen, Ausgaben, Ersparnisse & Vermögen fürs iPhone
 
 Das Repository enthält zwei Versionen:
 
@@ -68,7 +68,7 @@ Die App muss einmal über eine HTTPS-Adresse erreichbar sein, z. B. mit **GitHub
 2. Die angezeigte Adresse (`https://<name>.github.io/<repo>/`) in **Safari** auf dem iPhone öffnen.
 3. Auf **Teilen** tippen → **Zum Home-Bildschirm** → *Hinzufügen*.
 
-Danach startet „Kassenbuch“ wie eine normale App im Vollbild, auch ohne Internet.
+Danach startet „Finanziell Frei“ wie eine normale App im Vollbild, auch ohne Internet.
 
 > Die Daten werden lokal auf dem iPhone gespeichert. Unter *Mehr → Backup sichern* kannst du sie
 > regelmäßig als Datei (z. B. in iCloud Drive) ablegen.

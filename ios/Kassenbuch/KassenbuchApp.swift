@@ -101,7 +101,7 @@ final class AppLock {
             return
         }
         busy = true
-        ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Kassenbuch entsperren") { ok, _ in
+        ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Finanziell Frei entsperren") { ok, _ in
             DispatchQueue.main.async {
                 self.busy = false
                 if ok { self.locked = false }
@@ -203,7 +203,7 @@ struct LockScreen: View {
             Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
             VStack(spacing: 16) {
                 Image(systemName: "lock.fill").font(.system(size: 44))
-                Text("Kassenbuch ist gesperrt").font(.title3.bold())
+                Text("Finanziell Frei ist gesperrt").font(.title3.bold())
                 if lock.locked {
                     Button("Entsperren") { lock.unlock() }
                         .buttonStyle(.borderedProminent)

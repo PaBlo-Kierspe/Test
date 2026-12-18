@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Kassenbuch</title>
+<title>Finanziell Frei</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Kassenbuch">
+<meta name="apple-mobile-web-app-title" content="Finanziell Frei">
 <meta name="theme-color" content="#f2f4f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0c0e13" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
@@ -586,7 +586,7 @@ function ring(p) {
 function banner() {
   let h = '';
   if (isIOS && !standalone && !inArtifact) {
-    h += `<div class="banner warn"><span><b>Achtung:</b> Du nutzt Kassenbuch im Safari-Tab. Safari löscht hier gespeicherte Daten nach 7 Tagen ohne Besuch, und das Icon auf dem Home-Bildschirm hat einen <b>eigenen</b> Speicher. Öffne Kassenbuch immer über das Icon.</span></div>`;
+    h += `<div class="banner warn"><span><b>Achtung:</b> Du nutzt Finanziell Frei im Safari-Tab. Safari löscht hier gespeicherte Daten nach 7 Tagen ohne Besuch, und das Icon auf dem Home-Bildschirm hat einen <b>eigenen</b> Speicher. Öffne Finanziell Frei immer über das Icon.</span></div>`;
   }
   if (S.demo) {
     h += `<div class="banner"><span>Du siehst <b>Beispieldaten</b>. Hast du ein Backup? Dann lade es hier.</span><span class="bbtns"><button data-act="import" class="ghost">Backup laden</button><button data-act="cleardemo">Leeren &amp; starten</button></span></div>`;
@@ -883,7 +883,7 @@ function viewMore() {
   </section>
   <section class="card">
     <h2>Als App auf dem iPhone</h2>
-    <p class="sub">In Safari auf <b>Teilen</b> tippen, dann <b>Zum Home-Bildschirm</b>. Kassenbuch startet danach im Vollbild und funktioniert auch offline.</p>
+    <p class="sub">In Safari auf <b>Teilen</b> tippen, dann <b>Zum Home-Bildschirm</b>. Finanziell Frei startet danach im Vollbild und funktioniert auch offline.</p>
   </section>`;
 }
 
@@ -982,11 +982,11 @@ main.addEventListener('click', e => {
   }
   if (act === 'nowipe') $('confirmbox').innerHTML = '';
   if (act === 'wipe') { S = { entries: [], rules: [], goals: [], assets: [], settings: S.settings, demo: false }; render(); toast('Alle Daten gelöscht'); }
-  if (act === 'export') saveFile(`kassenbuch-backup-${today()}.json`, JSON.stringify(S, null, 1), 'application/json').then(ok => { if (ok) { S.settings.lastBackup = new Date().toISOString(); persist(); render(); toast('Backup gesichert'); } });
+  if (act === 'export') saveFile(`finanziell-frei-backup-${today()}.json`, JSON.stringify(S, null, 1), 'application/json').then(ok => { if (ok) { S.settings.lastBackup = new Date().toISOString(); persist(); render(); toast('Backup gesichert'); } });
   if (act === 'csv') {
     const rows = [['Datum', 'Art', 'Kategorie', 'Betrag', 'Notiz']].concat(
       [...S.entries].sort((a, b) => a.date.localeCompare(b.date)).map(e => [e.date, TYPE[e.type].one, catOf(e.type, e.cat).name, (e.type === 'expense' ? -e.amount : e.amount).toFixed(2).replace('.', ','), e.note || '']));
-    saveFile(`kassenbuch-${today()}.csv`, '﻿' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n'), 'text/csv');
+    saveFile(`finanziell-frei-${today()}.csv`, '﻿' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n'), 'text/csv');
   }
   if (act === 'import') $('importfile').click();
 });
@@ -1002,7 +1002,7 @@ $('importfile').addEventListener('change', async ev => {
     if (!Array.isArray(d.entries)) throw new Error();
     S = d; normalize();
     render(); toast(`${S.entries.length} Buchungen geladen`);
-  } catch (e) { toast('Die Datei ist kein Kassenbuch-Backup'); }
+  } catch (e) { toast('Die Datei ist kein Backup von Finanziell Frei'); }
   ev.target.value = '';
 });
 

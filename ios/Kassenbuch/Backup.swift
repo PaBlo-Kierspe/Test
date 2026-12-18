@@ -78,7 +78,7 @@ enum Backup {
 
     enum ImportError: LocalizedError {
         case invalid
-        var errorDescription: String? { "Die Datei ist kein Kassenbuch-Backup." }
+        var errorDescription: String? { "Die Datei ist kein Backup von Finanziell Frei." }
     }
 
     /// Ersetzt alle Daten durch das Backup. Gibt Anzahl Buchungen und Startguthaben zurück.

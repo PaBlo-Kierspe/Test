@@ -1,6 +1,6 @@
 {
-  "name": "Kassenbuch",
-  "short_name": "Kassenbuch",
+  "name": "Finanziell Frei",
+  "short_name": "Finanziell Frei",
   "description": "Einnahmen, Ausgaben, Zinsen, Mieten, Dividenden und Ersparnisse im Blick.",
   "lang": "de",
   "start_url": "./",

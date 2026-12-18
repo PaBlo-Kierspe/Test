@@ -76,13 +76,13 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    ShareLink(item: ExportFile(filename: "Kassenbuch-\(Fmt.isoDay.string(from: Date())).csv", data: Backup.makeCSV(entries: entries)),
-                              preview: SharePreview("Kassenbuch als CSV")) {
+                    ShareLink(item: ExportFile(filename: "Finanziell-Frei-\(Fmt.isoDay.string(from: Date())).csv", data: Backup.makeCSV(entries: entries)),
+                              preview: SharePreview("Finanziell Frei als CSV")) {
                         Label("Als CSV exportieren (Excel, Numbers)", systemImage: "tablecells")
                     }
-                    ShareLink(item: ExportFile(filename: "Kassenbuch-Backup-\(Fmt.isoDay.string(from: Date())).json",
+                    ShareLink(item: ExportFile(filename: "Finanziell-Frei-Backup-\(Fmt.isoDay.string(from: Date())).json",
                                                data: Backup.makeJSON(entries: entries, rules: rules, goals: goals, startSavings: startSavings)),
-                              preview: SharePreview("Kassenbuch-Backup")) {
+                              preview: SharePreview("Finanziell-Frei-Backup")) {
                         Label("Backup sichern", systemImage: "square.and.arrow.up")
                     }
                     Button { importing = true } label: {
