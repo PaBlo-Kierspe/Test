@@ -91,7 +91,27 @@ h1 { font: 700 30px/1.1 var(--font-d); letter-spacing: -0.02em; margin: 0; }
 .hero { background: var(--ink); color: var(--ink-fg); }
 .hero h2 { color: inherit; opacity: .7; }
 .hero .big { font: 700 40px/1 var(--font-d); letter-spacing: -0.03em; }
-.hero .meta { font-size: 13px; opacity: .75; }
+.hero .meta { font-size: 13px; opacity: .8; }
+.hero .big { overflow-wrap: anywhere; }
+.herolink { border: 0; background: transparent; color: inherit; opacity: .8; font-size: 13px; font-weight: 600; white-space: nowrap; padding: 4px 0; }
+.herokv { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.herokv span { opacity: .75; }
+.tpass { font-size: 11.5px; color: var(--muted); }
+.tpass b { color: var(--fg); font-weight: 600; }
+.gbar { height: 10px; border-radius: 5px; background: var(--chip); overflow: hidden; }
+.gbar i { display: block; height: 100%; border-radius: 5px; background: var(--c7); }
+.gbar.dark { background: color-mix(in srgb, var(--ink-fg) 20%, transparent); }
+.gbar.dark i { background: var(--inc); }
+.goalbox { display: flex; flex-direction: column; gap: 7px; background: var(--bg); border-radius: 14px; padding: 12px; font-size: 14px; }
+.goalbox.dark { background: color-mix(in srgb, var(--ink-fg) 10%, transparent); }
+.goalbox .chip { padding: 5px 11px; font-size: 13px; background: var(--chip); color: var(--fg); }
+.goalbox.dark .chip { background: color-mix(in srgb, var(--ink-fg) 16%, transparent); color: inherit; }
+.gsub { font-size: 12.5px; opacity: .8; }
+.goalbox:not(.dark) .gsub { color: var(--muted); opacity: 1; }
+.goalbox:not(.dark) .gsub b { color: var(--fg); }
+.chip.setgoal { align-self: flex-start; background: var(--chip); color: var(--fg); font-size: 13px; }
+.hero .chip.setgoal { background: color-mix(in srgb, var(--ink-fg) 16%, transparent); color: inherit; }
+.hgform { display: flex; flex-direction: column; gap: 8px; background: var(--card); color: var(--fg); border-radius: 14px; padding: 12px; }
 .flow { display: flex; height: 12px; border-radius: 6px; overflow: hidden; gap: 2px; background: color-mix(in srgb, var(--ink-fg) 18%, transparent); }
 .flow i { display: block; height: 100%; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; }
@@ -101,7 +121,7 @@ h1 { font: 700 30px/1.1 var(--font-d); letter-spacing: -0.02em; margin: 0; }
 .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .tile { background: var(--card); border-radius: var(--r); padding: 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; border: 0; text-align: left; }
 .tile .lbl { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
-.tile .val { font: 700 17px/1.15 var(--font-d); letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.tile .val { font: 700 clamp(13px, 4.1vw, 17px)/1.15 var(--font-d); letter-spacing: -0.02em; white-space: nowrap; }
 .tile .delta { font-size: 11px; color: var(--faint); }
 
 /* charts */
@@ -352,6 +372,7 @@ const catColor = (type, id) => {
 const eur = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
 const eur0 = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 const fmt = v => eur.format(v);
+const fmt0 = v => eur0.format(v);
 const fmtK = v => Math.abs(v) >= 10000 ? (v / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' T€' : eur0.format(v);
 const pad = n => String(n).padStart(2, '0');
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -429,7 +450,7 @@ function materialize() {
 
 function demoData() {
   const now = ymNow();
-  const st = { demo: true, entries: [], rules: [], settings: { startSavings: 4200 }, goals: [
+  const st = { demo: true, entries: [], rules: [], settings: { startSavings: 4200, wealthGoal: 250000, passiveGoal: 1500 }, goals: [
     { id: uid(), name: 'Vermögensaufbau', target: 15000, cat: 'all', due: '' },
     { id: uid(), name: 'Urlaub Japan', target: 3000, cat: 'tagesgeld', due: addM(now, 10) },
     { id: uid(), name: 'ETF-Depot', target: 10000, cat: 'etf', due: addM(now, 24) }
@@ -477,7 +498,7 @@ function sums(list) {
 const savingsUntil = ym => S.settings.startSavings + S.entries.filter(e => e.type === 'saving' && e.date.slice(0, 7) <= ym).reduce((a, e) => a + e.amount, 0);
 
 /* ---------- UI state ---------- */
-const U = { tab: 'home', ym: ymNow(), year: +ymNow().slice(0, 4), filter: 'all', sel: null, goalEdit: null, assetEdit: null };
+const U = { tab: 'home', ym: ymNow(), year: +ymNow().slice(0, 4), filter: 'all', sel: null, goalEdit: null, assetEdit: null, homeGoal: null };
 try { const t = localStorage.getItem(KEY + '.tab'); if (t) U.tab = t; } catch (e) {}
 const $ = id => document.getElementById(id);
 const main = $('main');
@@ -560,14 +581,15 @@ function wealthCard(withToggle) {
   const months = Array.from({ length: 12 }, (_, i) => addM(ym, i - 11));
   const diff = w.total - before.total;
   const incl = S.settings.wealthSavings !== false;
-  return `<section class="card wealth" ${withToggle ? '' : 'data-act="gosave" role="button" tabindex="0" aria-label="Gesamtvermögen, Details im Bereich Sparen"'}>
-    <div class="row"><h2>Gesamtvermögen · ${esc(mLong(ym))}</h2>${withToggle ? '' : '<span class="sub" style="white-space:nowrap">Details ›</span>'}</div>
+  return `<section class="card wealth">
+    <div class="row"><h2>Gesamtvermögen · ${esc(mLong(ym))}</h2></div>
     <div style="font:700 34px/1.1 var(--font-d);letter-spacing:-.02em;${w.total < 0 ? 'color:var(--neg)' : ''}">${fmt(w.total)}</div>
     <span class="sub">${S.entries.length || S.assets.length ? `<span style="color:${diff >= 0 ? 'var(--inc)' : 'var(--neg)'};font-weight:600">${diff >= 0 ? '+' : '−'} ${fmt(Math.abs(diff))}</span> in 12 Monaten` : ''}</span>
     <div class="kv"><span><i class="dot" style="background:var(--sav)"></i> Sparguthaben${incl ? '' : ' (nicht eingerechnet)'}</span><b>${fmt(incl ? w.sav : savingsUntil(ym))}</b></div>
     <div class="kv"><span><i class="dot" style="background:var(--c4)"></i> Vermögenswerte</span><b>${fmt(w.assets)}</b></div>
     ${w.debt ? `<div class="kv"><span><i class="dot" style="background:var(--neg)"></i> Verbindlichkeiten</span><b style="color:var(--neg)">− ${fmt(w.debt)}</b></div>` : ''}
     <div class="kv total"><span>Gesamtvermögen</span><b>${fmt(w.total)}</b></div>
+    ${goalBlock('wealth')}
     ${lineChart(months, m => wealthAt(m).total, 'var(--c7)', 'Entwicklung des Gesamtvermögens')}
     ${S.assets.length ? '<p class="sub">Vermögenswerte zählen in der Kurve mit dem jeweils letzten erfassten Stand. Aktualisiere ihre Werte ab und zu, dann zeigt die Kurve echte Veränderungen.</p>' : ''}
     ${withToggle ? `<label class="toggle" for="wsav"><span>Sparguthaben aus Buchungen einrechnen<br><small style="color:var(--muted)">Ausschalten, wenn dein Erspartes schon als Vermögenswert (z. B. Depot) erfasst ist, damit nichts doppelt zählt.</small></span><input type="checkbox" id="wsav" ${incl ? 'checked' : ''}></label>` : ''}
@@ -600,6 +622,78 @@ function banner() {
   return h;
 }
 
+/* ---------- Ziele: Gesamtvermögen & passive Einnahmen ---------- */
+const HG = {
+  wealth: { key: 'wealthGoal', label: 'Ziel Gesamtvermögen', unit: '', ph: '250.000' },
+  passive: { key: 'passiveGoal', label: 'Ziel passive Einnahmen', unit: ' im Monat', ph: '1.500' }
+};
+function wealthGoalInfo() {
+  const now = ymNow(), goal = S.settings.wealthGoal || 0;
+  const cur = wealthAt(now).total, before = wealthAt(addM(now, -12)).total;
+  const rate = (cur - before) / 12;
+  const rest = Math.max(0, goal - cur);
+  const n = rest > 0 && rate > 0 ? Math.ceil(rest / rate) : null;
+  return { goal, cur, p: goal ? Math.max(0, cur / goal) : 0, rest, rate, n, eta: n !== null ? addM(now, n) : null };
+}
+function passiveInfo() {
+  const now = ymNow(), goal = S.settings.passiveGoal || 0;
+  const first = S.entries.reduce((m, e) => e.date < m ? e.date : m, today()).slice(0, 7);
+  const months = Array.from({ length: 12 }, (_, i) => addM(now, i - 11)).filter(m => m >= first);
+  const total = months.reduce((a, m) => a + sums(inMonth(m)).passive, 0);
+  const avg = months.length ? total / months.length : 0;
+  const gap = Math.max(0, goal - avg);
+  return { goal, avg, n: months.length, p: goal ? avg / goal : 0, gap, capital: gap * 12 / 0.04 };
+}
+function goalBar(p, onDark) {
+  const v = Math.max(0, Math.min(1, p));
+  return `<div class="gbar ${onDark ? 'dark' : ''}" role="img" aria-label="${Math.round(p * 100)} Prozent erreicht"><i style="width:${(v * 100).toFixed(1)}%"></i></div>`;
+}
+function hGoalForm(kind) {
+  const g = HG[kind], cur = S.settings[g.key];
+  return `<div class="hgform" id="hgform">
+    <label class="lab" for="hgval">${g.label} (€${g.unit})</label>
+    <input class="input" id="hgval" inputmode="decimal" placeholder="${g.ph}" value="${cur ? String(cur).replace('.', ',') : ''}">
+    <p id="hgerr" class="sub" style="color:var(--neg)" hidden></p>
+    <div class="btnrow"><button class="btn" data-act="cancelhgoal">Abbrechen</button><button class="btn primary" data-act="savehgoal" data-k="${kind}">Speichern</button></div>
+    ${cur ? `<button class="btn danger" data-act="delhgoal" data-k="${kind}">Ziel entfernen</button>` : ''}
+  </div>`;
+}
+function goalBlock(kind, onDark) {
+  if (U.homeGoal === kind) return hGoalForm(kind);
+  const g = HG[kind];
+  if (kind === 'wealth') {
+    const w = wealthGoalInfo();
+    if (!w.goal) return `<button class="chip setgoal" data-act="sethgoal" data-k="wealth">+ ${g.label} festlegen</button>`;
+    return `<div class="goalbox ${onDark ? 'dark' : ''}">
+      <div class="row"><span>${g.label} <b>${fmt(w.goal)}</b></span><button class="chip" data-act="sethgoal" data-k="wealth">Ändern</button></div>
+      ${goalBar(w.p, onDark)}
+      <div class="row"><span class="gsub">${Math.round(w.p * 100)} % erreicht</span><span class="gsub">${w.rest > 0 ? `noch ${fmt(w.rest)}` : '✓ Ziel erreicht'}</span></div>
+      ${w.rest > 0 ? `<span class="gsub">${w.eta ? `Voraussichtlich erreicht <b>${esc(mLong(w.eta))}</b> · bei Ø ${fmt(w.rate)} Zuwachs im Monat` : 'Datum folgt, sobald dein Vermögen wächst.'}</span>` : ''}
+    </div>`;
+  }
+  const pi = passiveInfo();
+  if (!pi.goal) return `<button class="chip setgoal" data-act="sethgoal" data-k="passive">+ ${g.label} festlegen</button>`;
+  return `<div class="goalbox">
+    <div class="row"><span>${g.label} <b>${fmt(pi.goal)}</b> im Monat</span><button class="chip" data-act="sethgoal" data-k="passive">Ändern</button></div>
+    ${goalBar(pi.p)}
+    <div class="row"><span class="gsub">Ø ${fmt(pi.avg)} im Monat${pi.n < 12 ? ` (${pi.n} ${pi.n === 1 ? 'Monat' : 'Monate'})` : ' (12 Monate)'}</span><span class="gsub">${Math.round(pi.p * 100)} %</span></div>
+    <span class="gsub">${pi.gap > 0 ? `Es fehlen noch <b>${fmt(pi.gap)}</b> im Monat. Das entspricht etwa <b>${fmt0(pi.capital)}</b> zusätzlichem Kapital bei 4 % Ertrag im Jahr.` : '✓ Ziel erreicht – deine passiven Einnahmen decken dein Ziel.'}</span>
+  </div>`;
+}
+function wealthHero() {
+  const ym = U.ym > ymNow() ? ymNow() : U.ym;
+  const w = wealthAt(ym), before = wealthAt(addM(ym, -12)), diff = w.total - before.total;
+  return `<section class="card hero" aria-label="Gesamtvermögen">
+    <div class="row"><h2>Gesamtvermögen · ${esc(mLong(ym))}</h2><button class="herolink" data-act="gosave">Details ›</button></div>
+    <div class="big">${fmt(w.total)}</div>
+    ${S.entries.length || S.assets.length ? `<div class="meta"><b>${diff >= 0 ? '+' : '−'} ${fmt(Math.abs(diff))}</b> in 12 Monaten</div>` : ''}
+    <div class="herokv"><span>Sparguthaben${S.settings.wealthSavings === false ? ' (nicht eingerechnet)' : ''}</span><b>${fmt(S.settings.wealthSavings === false ? savingsUntil(ym) : w.sav)}</b></div>
+    <div class="herokv"><span>Vermögenswerte</span><b>${fmt(w.assets)}</b></div>
+    ${w.debt ? `<div class="herokv"><span>Verbindlichkeiten</span><b>− ${fmt(w.debt)}</b></div>` : ''}
+    ${goalBlock('wealth', true)}
+  </section>`;
+}
+
 function viewHome() {
   const t = sums(inMonth(U.ym));
   const prev = sums(inMonth(addM(U.ym, -1)));
@@ -615,25 +709,27 @@ function viewHome() {
   const months = Array.from({ length: 6 }, (_, i) => addM(U.ym, i - 5));
 
   return `${banner()}
-  <section class="card hero" aria-label="Monatssaldo">
-    <h2>Frei verfügbar · ${esc(mLong(U.ym))}</h2>
-    <div class="big ${t.free < 0 ? '' : ''}">${fmt(t.free)}</div>
-    <div class="meta">Einnahmen minus Ausgaben minus Ersparnisse · Sparquote ${Math.round(quote * 100)} %</div>
-    <div class="flow" role="img" aria-label="Aufteilung der Einnahmen">
+  ${wealthHero()}
+  <div class="tiles">
+    ${['income', 'expense', 'saving'].map(k => `<button class="tile" data-act="filter" data-f="${k}"><span class="lbl"><i class="dot" style="background:${TYPE[k].color}"></i>${TYPE[k].name}</span><span class="val">${fmt(t[k])}</span>${k === 'income' ? `<span class="tpass">davon passiv <b>${fmt(t.passive)}</b></span>` : ''}<span class="delta">${delta(t[k], prev[k])}</span></button>`).join('')}
+  </div>
+  <section class="card">
+    <div class="row"><h2>Passive Einnahmen · ${esc(mLong(U.ym))}</h2><span class="sub">${t.income ? Math.round(t.passive / t.income * 100) : 0} % der Einnahmen</span></div>
+    <div style="font:700 26px/1.1 var(--font-d)">${fmt(t.passive)}</div>
+    <div class="hbar">${pas.map(p => `<div class="hb"><div class="row"><span><i class="dot" style="background:${p.c}"></i> ${p.n}</span><b>${fmt(p.v)}</b></div><div class="track"><i style="width:${(p.v / pMax * 100).toFixed(1)}%;background:${p.c}"></i></div></div>`).join('')}</div>
+    <p class="sub">Zinsen, Dividenden und Mieteinnahmen · Jahr ${U.ym.slice(0, 4)} bisher <b style="color:var(--fg)">${fmt(yearPassive)}</b></p>
+    ${goalBlock('passive')}
+  </section>
+  <section class="card" aria-label="Monatssaldo">
+    <div class="row"><h2>Frei verfügbar · ${esc(mLong(U.ym))}</h2><span class="sub">Sparquote ${Math.round(quote * 100)} %</span></div>
+    <div style="font:700 22px/1.1 var(--font-d);${t.free < 0 ? 'color:var(--neg)' : ''}">${fmt(t.free)}</div>
+    <div class="flow" style="background:var(--chip)" role="img" aria-label="Aufteilung der Einnahmen">
       <i style="width:${pct(t.expense)}%;background:var(--exp)"></i>
       <i style="width:${pct(t.saving)}%;background:var(--sav)"></i>
       <i style="width:${pct(t.free)}%;background:var(--inc)"></i>
     </div>
     <div class="legend"><span><i class="dot" style="background:var(--exp)"></i>Ausgaben</span><span><i class="dot" style="background:var(--sav)"></i>Gespart</span><span><i class="dot" style="background:var(--inc)"></i>Übrig</span></div>
-  </section>
-  <div class="tiles">
-    ${['income', 'expense', 'saving'].map(k => `<button class="tile" data-act="filter" data-f="${k}"><span class="lbl"><i class="dot" style="background:${TYPE[k].color}"></i>${TYPE[k].name}</span><span class="val">${fmt(t[k])}</span><span class="delta">${delta(t[k], prev[k])}</span></button>`).join('')}
-  </div>
-  ${wealthCard(false)}
-  <section class="card">
-    <div class="row"><h2>Passives Einkommen</h2><span class="sub">${t.income ? Math.round(t.passive / t.income * 100) : 0} % der Einnahmen</span></div>
-    <div class="hbar">${pas.map(p => `<div class="hb"><div class="row"><span><i class="dot" style="background:${p.c}"></i> ${p.n}</span><b>${fmt(p.v)}</b></div><div class="track"><i style="width:${(p.v / pMax * 100).toFixed(1)}%;background:${p.c}"></i></div></div>`).join('')}</div>
-    <p class="sub">Summe Monat <b style="color:var(--fg)">${fmt(t.passive)}</b> · Jahr ${U.ym.slice(0, 4)} bisher <b style="color:var(--fg)">${fmt(yearPassive)}</b></p>
+    <p class="sub">Einnahmen minus Ausgaben minus Ersparnisse.</p>
   </section>
   <section class="card">
     <h2>Ausgaben nach Kategorie</h2>
@@ -901,7 +997,7 @@ function render() {
 /* ---------- events ---------- */
 $('tabs').addEventListener('click', e => {
   const b = e.target.closest('button[data-tab]'); if (!b) return;
-  U.tab = b.dataset.tab; U.goalEdit = null; U.assetEdit = null; try { localStorage.setItem(KEY + '.tab', U.tab); } catch (err) {}
+  U.tab = b.dataset.tab; U.goalEdit = null; U.assetEdit = null; U.homeGoal = null; try { localStorage.setItem(KEY + '.tab', U.tab); } catch (err) {}
   render(); window.scrollTo(0, 0);
 });
 $('prev').onclick = () => { if (U.tab === 'year') U.year--; else U.ym = addM(U.ym, -1); render(); };
@@ -921,13 +1017,21 @@ main.addEventListener('click', e => {
   const a = e.target.closest('[data-act]'); if (!a) return;
   const act = a.dataset.act;
   if (act === 'filter') { U.filter = a.dataset.f; U.tab = 'list'; render(); }
-  if (act === 'cleardemo') { S.entries = []; S.rules = []; S.goals = []; S.assets = []; S.demo = false; S.settings.startSavings = 0; render(); toast('Bereit. Erfasse deine erste Buchung mit +'); }
+  if (act === 'cleardemo') { S.entries = []; S.rules = []; S.goals = []; S.assets = []; S.demo = false; S.settings.startSavings = 0; delete S.settings.wealthGoal; delete S.settings.passiveGoal; render(); toast('Bereit. Erfasse deine erste Buchung mit +'); }
   if (act === 'loaddemo') { S = demoData(); render(); }
   if (act === 'savesettings') {
     const s = parseAmt($('start').value);
     if (isNaN(s)) return toast('Bitte einen gültigen Betrag eingeben');
     S.settings.startSavings = s; persist(); toast('Gespeichert');
   }
+  if (act === 'sethgoal') { U.homeGoal = a.dataset.k; render(); const i = $('hgval'); if (i) { i.focus(); $('hgform').scrollIntoView({ block: 'center' }); } return; }
+  if (act === 'cancelhgoal') { U.homeGoal = null; render(); return; }
+  if (act === 'savehgoal') {
+    const v = parseAmt($('hgval').value);
+    if (!(v > 0)) { $('hgerr').textContent = 'Bitte einen Betrag größer als 0 eingeben, z. B. ' + HG[a.dataset.k].ph + '.'; $('hgerr').hidden = false; return; }
+    S.settings[HG[a.dataset.k].key] = Math.round(v * 100) / 100; U.homeGoal = null; render(); toast('Ziel gespeichert'); return;
+  }
+  if (act === 'delhgoal') { delete S.settings[HG[a.dataset.k].key]; U.homeGoal = null; render(); toast('Ziel entfernt'); return; }
   if (act === 'gosave') { U.tab = 'save'; try { localStorage.setItem(KEY + '.tab', U.tab); } catch (err) {} render(); window.scrollTo(0, 0); return; }
   if (act === 'newasset') { U.assetEdit = 'new'; U.goalEdit = null; render(); $('assetform').scrollIntoView({ block: 'start' }); }
   if (act === 'editasset') { U.assetEdit = a.dataset.id; U.goalEdit = null; render(); $('assetform').scrollIntoView({ block: 'start' }); }
