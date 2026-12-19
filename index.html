@@ -314,6 +314,7 @@ nav.tabs button[aria-current="page"] { color: var(--fg); }
       <div class="field"><label for="note">Notiz</label><input class="input" id="note" placeholder="optional" maxlength="60"></div>
     </div>
     <label class="toggle" for="recurring"><span>Jeden Monat wiederholen<br><small style="color:var(--muted)">z. B. Miete, Gehalt, Sparplan</small></span><input type="checkbox" id="recurring"></label>
+    <label class="toggle" for="passive" id="passiverow"><span>Passive Einnahme<br><small style="color:var(--muted)">zählt zu „davon passiv“ und zum Ziel</small></span><input type="checkbox" id="passive"></label>
     <p id="formerr" class="sub" style="color:var(--neg)" hidden></p>
     <button class="btn primary" type="submit" id="save">Speichern</button>
     <button class="btn danger" type="button" id="del" hidden>Buchung löschen</button>
@@ -361,6 +362,8 @@ const TYPE = {
 };
 const SERIES = ['var(--c1)','var(--c2)','var(--c3)','var(--c4)','var(--c5)','var(--c6)','var(--c7)','var(--c8)'];
 const PASSIVE = ['zinsen', 'miete_ein', 'dividende', 'kindergeld'];
+/* Passiv: eigener Haken pro Einnahme, sonst Standard der Kategorie */
+const isPassive = e => e.type === 'income' && (typeof e.passive === 'boolean' ? e.passive : PASSIVE.includes(e.cat));
 const catOf = (type, id) => (CATS[type] || []).find(c => c.id === id) || { id, name: id, s: '?' };
 const catColor = (type, id) => {
   if (type === 'income') return { zinsen: 'var(--c1)', miete_ein: 'var(--c4)', dividende: 'var(--c7)', kindergeld: 'var(--c5)' }[id] || 'var(--inc)';
@@ -443,7 +446,7 @@ function materialize() {
   for (const r of S.rules) {
     while (r.next <= now) {
       const d = Math.min(r.day, lastDay(r.next));
-      S.entries.push({ id: uid(), type: r.type, amount: r.amount, cat: r.cat, note: r.note, date: `${r.next}-${pad(d)}`, rule: r.id });
+      S.entries.push(Object.assign({ id: uid(), type: r.type, amount: r.amount, cat: r.cat, note: r.note, date: `${r.next}-${pad(d)}`, rule: r.id }, typeof r.passive === 'boolean' ? { passive: r.passive } : {}));
       r.next = addM(r.next, 1);
     }
   }
@@ -488,10 +491,10 @@ function demoData() {
 /* ---------- aggregates ---------- */
 function inMonth(ym) { return S.entries.filter(e => e.date.startsWith(ym)); }
 function sums(list) {
-  const t = { income: 0, expense: 0, saving: 0, passive: 0, byCat: {} };
+  const t = { income: 0, expense: 0, saving: 0, passive: 0, byCat: {}, pasCat: {} };
   for (const e of list) {
     t[e.type] += e.amount;
-    if (e.type === 'income' && PASSIVE.includes(e.cat)) t.passive += e.amount;
+    if (isPassive(e)) { t.passive += e.amount; t.pasCat[e.cat] = (t.pasCat[e.cat] || 0) + e.amount; }
     const k = e.type + ':' + e.cat; t.byCat[k] = (t.byCat[k] || 0) + e.amount;
   }
   t.free = t.income - t.expense - t.saving;
@@ -705,7 +708,7 @@ function viewHome() {
   const delta = (a, b) => b ? `${a >= b ? '+' : '−'}${Math.abs(Math.round((a - b) / b * 100))} % zum Vormonat` : 'Vormonat: –';
 
   const exp = CATS.expense.map((c, i) => ({ n: c.name, v: t.byCat['expense:' + c.id] || 0, c: SERIES[i] })).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
-  const pas = [['zinsen', 'Zinsen'], ['miete_ein', 'Mieteinnahmen'], ['dividende', 'Dividenden'], ['kindergeld', 'Kindergeld']].map(([id, n]) => ({ n, v: t.byCat['income:' + id] || 0, c: catColor('income', id) }));
+  const pas = CATS.income.filter(c => PASSIVE.includes(c.id) || t.pasCat[c.id]).map(c => ({ n: c.name, v: t.pasCat[c.id] || 0, c: catColor('income', c.id) }));
   const pMax = Math.max(...pas.map(p => p.v), 1);
   const yearPassive = sums(S.entries.filter(e => e.date.startsWith(U.ym.slice(0, 4)))).passive;
   const months = Array.from({ length: 6 }, (_, i) => addM(U.ym, i - 5));
@@ -719,7 +722,7 @@ function viewHome() {
     <div class="row"><h2>Passive Einnahmen · ${esc(mLong(U.ym))}</h2><span class="sub">${t.income ? Math.round(t.passive / t.income * 100) : 0} % der Einnahmen</span></div>
     <div style="font:700 26px/1.1 var(--font-d)">${fmt(t.passive)}</div>
     <div class="hbar">${pas.map(p => `<div class="hb"><div class="row"><span><i class="dot" style="background:${p.c}"></i> ${p.n}</span><b>${fmt(p.v)}</b></div><div class="track"><i style="width:${(p.v / pMax * 100).toFixed(1)}%;background:${p.c}"></i></div></div>`).join('')}</div>
-    <p class="sub">Zinsen, Dividenden, Mieteinnahmen und Kindergeld · Jahr ${U.ym.slice(0, 4)} bisher <b style="color:var(--fg)">${fmt(yearPassive)}</b></p>
+    <p class="sub">Alle als passiv markierten Einnahmen · Jahr ${U.ym.slice(0, 4)} bisher <b style="color:var(--fg)">${fmt(yearPassive)}</b></p>
     ${goalBlock('passive')}
   </section>
   <section class="card" aria-label="Monatssaldo">
@@ -750,13 +753,13 @@ function itemHTML(e) {
   const sign = e.type === 'income' ? '+' : e.type === 'expense' ? '−' : '→';
   return `<button class="item" data-id="${e.id}">
     <span class="ico" style="background:${catColor(e.type, e.cat)}">${esc(c.s)}</span>
-    <span style="min-width:0"><span class="t">${esc(c.name)}${e.rule ? '<span class="tag">monatlich</span>' : ''}${e.type === 'saving' ? '<span class="tag">Sparen</span>' : ''}</span><span class="n">${esc(e.note || TYPE[e.type].one)}</span></span>
+    <span style="min-width:0"><span class="t">${esc(c.name)}${e.rule ? '<span class="tag">monatlich</span>' : ''}${isPassive(e) ? '<span class="tag">passiv</span>' : ''}${e.type === 'saving' ? '<span class="tag">Sparen</span>' : ''}</span><span class="n">${esc(e.note || TYPE[e.type].one)}</span></span>
     <span class="m ${e.type === 'income' ? 'pos' : ''}">${sign} ${fmt(e.amount)}</span></button>`;
 }
 
 function viewList() {
   let list = inMonth(U.ym);
-  if (U.filter === 'passive') list = list.filter(e => e.type === 'income' && PASSIVE.includes(e.cat));
+  if (U.filter === 'passive') list = list.filter(isPassive);
   else if (U.filter !== 'all') list = list.filter(e => e.type === U.filter);
   list.sort((a, b) => b.date.localeCompare(a.date) || (b.id > a.id ? 1 : -1));
   const f = [['all', 'Alle'], ['income', 'Einnahmen'], ['passive', 'Passive Einnahmen'], ['expense', 'Ausgaben'], ['saving', 'Ersparnisse']];
@@ -1135,6 +1138,14 @@ function fillCats(type, sel) {
 form.addEventListener('change', e => { if (e.target.name === 'type') fillCats(e.target.value); });
 const sizeAmt = () => { const n = $('amount').value.length; $('amount').style.fontSize = n > 11 ? '24px' : n > 8 ? '30px' : ''; };
 $('amount').addEventListener('input', sizeAmt);
+function syncPassive(entry) {
+  const inc = form.type.value === 'income';
+  $('passiverow').hidden = !inc;
+  if (entry && entry.type === 'income') $('passive').checked = isPassive(entry);
+  else if (!U.pasTouched) $('passive').checked = inc && PASSIVE.includes(form.cat.value);
+}
+$('passive').addEventListener('change', () => { U.pasTouched = true; });
+form.addEventListener('change', e => { if (e.target.name === 'type' || e.target.name === 'cat') syncPassive(); });
 function openSheet(entry) {
   U.sel = entry || null;
   const type = entry ? entry.type : (U.tab === 'save' ? 'saving' : U.filter === 'income' || U.filter === 'passive' ? 'income' : 'expense');
@@ -1145,6 +1156,7 @@ function openSheet(entry) {
   const defDate = U.ym === ymNow() ? today() : `${U.ym}-01`;
   $('date').value = entry ? entry.date : defDate;
   $('note').value = entry ? entry.note || '' : '';
+  U.pasTouched = false; syncPassive(entry);
   $('recurring').checked = !!(entry && entry.rule && S.rules.some(r => r.id === entry.rule));
   $('recurring').disabled = !!(entry && entry.rule);
   $('sheettitle').textContent = entry ? 'Buchung bearbeiten' : 'Neue Buchung';
@@ -1167,14 +1179,17 @@ form.addEventListener('submit', e => {
   if (!(amount > 0)) return err('Bitte einen Betrag größer als 0 eingeben, z. B. 12,50.');
   if (!$('date').value) return err('Bitte ein Datum wählen.');
   const data = { type: form.type.value, cat: form.cat.value, amount, date: $('date').value, note: $('note').value.trim() };
+  if (data.type === 'income') data.passive = $('passive').checked;
   if (U.sel) {
+    if (data.type !== 'income') delete U.sel.passive;
     Object.assign(U.sel, data);
-    if (U.sel.rule) { const r = S.rules.find(r => r.id === U.sel.rule); if (r) Object.assign(r, { type: data.type, cat: data.cat, amount, note: data.note }); }
+    if (U.sel.rule) { const r = S.rules.find(r => r.id === U.sel.rule); if (r) { Object.assign(r, { type: data.type, cat: data.cat, amount, note: data.note }); if (data.type === 'income') r.passive = data.passive; else delete r.passive; } }
   } else {
     if (S.demo) { S.entries = []; S.rules = []; S.goals = []; S.assets = []; S.settings.startSavings = 0; S.demo = false; setTimeout(() => toast('Beispieldaten entfernt, deine Buchung ist gespeichert'), 2300); }
     const entry = Object.assign({ id: uid() }, data);
     if ($('recurring').checked) {
       const r = { id: uid(), type: data.type, cat: data.cat, amount, note: data.note, day: +data.date.slice(8), next: addM(data.date.slice(0, 7), 1) };
+      if (data.type === 'income') r.passive = data.passive;
       S.rules.push(r); entry.rule = r.id;
     }
     S.entries.push(entry);
