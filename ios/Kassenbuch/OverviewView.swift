@@ -111,7 +111,7 @@ struct PassiveCard: View {
     let year: Int
 
     var body: some View {
-        let items: [Cat] = [.zinsen, .mieteEin, .dividende]
+        let items: [Cat] = [.zinsen, .mieteEin, .dividende, .kindergeld]
         let maxV = max(items.map { t.byCat[$0] ?? 0 }.max() ?? 0, 1)
         Card(title: "Passives Einkommen", trailing: "\(t.income > 0 ? Fmt.pct(t.passive / t.income) : "0 %") der Einnahmen") {
             VStack(spacing: 12) {

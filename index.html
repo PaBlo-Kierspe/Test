@@ -332,6 +332,7 @@ const CATS = {
     { id: 'zinsen', name: 'Zinsen', s: 'Z', passive: true },
     { id: 'miete_ein', name: 'Mieteinnahmen', s: 'M', passive: true },
     { id: 'dividende', name: 'Dividenden', s: 'D', passive: true },
+    { id: 'kindergeld', name: 'Kindergeld', s: 'K', passive: true },
     { id: 'nebenjob', name: 'Nebenjob', s: 'N' },
     { id: 'sonst_ein', name: 'Sonstiges', s: '+' }
   ],
@@ -359,10 +360,10 @@ const TYPE = {
   saving: { name: 'Ersparnisse', one: 'Sparen', color: 'var(--sav)' }
 };
 const SERIES = ['var(--c1)','var(--c2)','var(--c3)','var(--c4)','var(--c5)','var(--c6)','var(--c7)','var(--c8)'];
-const PASSIVE = ['zinsen', 'miete_ein', 'dividende'];
+const PASSIVE = ['zinsen', 'miete_ein', 'dividende', 'kindergeld'];
 const catOf = (type, id) => (CATS[type] || []).find(c => c.id === id) || { id, name: id, s: '?' };
 const catColor = (type, id) => {
-  if (type === 'income') return { zinsen: 'var(--c1)', miete_ein: 'var(--c4)', dividende: 'var(--c7)' }[id] || 'var(--inc)';
+  if (type === 'income') return { zinsen: 'var(--c1)', miete_ein: 'var(--c4)', dividende: 'var(--c7)', kindergeld: 'var(--c5)' }[id] || 'var(--inc)';
   if (type === 'saving') return 'var(--sav)';
   const i = CATS.expense.findIndex(c => c.id === id);
   return SERIES[i < 0 ? 7 : i];
@@ -478,6 +479,7 @@ function demoData() {
     if (lim(13)) add(ym, 13, 'expense', 40 + rnd() * 120, 'freizeit', ['Kino & Essen', 'Konzert', 'Restaurant', 'Ausflug'][Math.floor(rnd() * 4)]);
     if (lim(22) && rnd() > .5) add(ym, 22, 'expense', 20 + rnd() * 60, 'gesund', 'Apotheke');
     if (lim(24)) add(ym, 24, 'expense', 25 + rnd() * 70, 'sonst_aus', 'Geschenk');
+    if (lim(10)) add(ym, 10, 'income', 255, 'kindergeld', 'Familienkasse');
     if (i === 3 && lim(20)) add(ym, 20, 'income', 380, 'nebenjob', 'Nachhilfe');
   }
   return st;
@@ -703,7 +705,7 @@ function viewHome() {
   const delta = (a, b) => b ? `${a >= b ? '+' : '−'}${Math.abs(Math.round((a - b) / b * 100))} % zum Vormonat` : 'Vormonat: –';
 
   const exp = CATS.expense.map((c, i) => ({ n: c.name, v: t.byCat['expense:' + c.id] || 0, c: SERIES[i] })).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
-  const pas = [['zinsen', 'Zinsen'], ['miete_ein', 'Mieteinnahmen'], ['dividende', 'Dividenden']].map(([id, n]) => ({ n, v: t.byCat['income:' + id] || 0, c: catColor('income', id) }));
+  const pas = [['zinsen', 'Zinsen'], ['miete_ein', 'Mieteinnahmen'], ['dividende', 'Dividenden'], ['kindergeld', 'Kindergeld']].map(([id, n]) => ({ n, v: t.byCat['income:' + id] || 0, c: catColor('income', id) }));
   const pMax = Math.max(...pas.map(p => p.v), 1);
   const yearPassive = sums(S.entries.filter(e => e.date.startsWith(U.ym.slice(0, 4)))).passive;
   const months = Array.from({ length: 6 }, (_, i) => addM(U.ym, i - 5));
@@ -717,7 +719,7 @@ function viewHome() {
     <div class="row"><h2>Passive Einnahmen · ${esc(mLong(U.ym))}</h2><span class="sub">${t.income ? Math.round(t.passive / t.income * 100) : 0} % der Einnahmen</span></div>
     <div style="font:700 26px/1.1 var(--font-d)">${fmt(t.passive)}</div>
     <div class="hbar">${pas.map(p => `<div class="hb"><div class="row"><span><i class="dot" style="background:${p.c}"></i> ${p.n}</span><b>${fmt(p.v)}</b></div><div class="track"><i style="width:${(p.v / pMax * 100).toFixed(1)}%;background:${p.c}"></i></div></div>`).join('')}</div>
-    <p class="sub">Zinsen, Dividenden und Mieteinnahmen · Jahr ${U.ym.slice(0, 4)} bisher <b style="color:var(--fg)">${fmt(yearPassive)}</b></p>
+    <p class="sub">Zinsen, Dividenden, Mieteinnahmen und Kindergeld · Jahr ${U.ym.slice(0, 4)} bisher <b style="color:var(--fg)">${fmt(yearPassive)}</b></p>
     ${goalBlock('passive')}
   </section>
   <section class="card" aria-label="Monatssaldo">
@@ -757,7 +759,7 @@ function viewList() {
   if (U.filter === 'passive') list = list.filter(e => e.type === 'income' && PASSIVE.includes(e.cat));
   else if (U.filter !== 'all') list = list.filter(e => e.type === U.filter);
   list.sort((a, b) => b.date.localeCompare(a.date) || (b.id > a.id ? 1 : -1));
-  const f = [['all', 'Alle'], ['income', 'Einnahmen'], ['passive', 'Zinsen · Mieten · Dividenden'], ['expense', 'Ausgaben'], ['saving', 'Ersparnisse']];
+  const f = [['all', 'Alle'], ['income', 'Einnahmen'], ['passive', 'Passive Einnahmen'], ['expense', 'Ausgaben'], ['saving', 'Ersparnisse']];
   const t = sums(list);
   const groups = {}; list.forEach(e => (groups[e.date] = groups[e.date] || []).push(e));
   return `${banner()}<div class="chips" role="group" aria-label="Filter">${f.map(([k, n]) => `<button class="chip" data-act="filter" data-f="${k}" aria-pressed="${U.filter === k}">${n}</button>`).join('')}</div>

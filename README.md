@@ -54,7 +54,7 @@ Spalte für **Ersparnisse**.
   Antippen zum Bearbeiten oder Löschen
 - **Jahr**: Tabelle mit den Spalten Einnahmen · davon passiv · Ausgaben · **Ersparnisse** · Saldo
 - **Gesamtvermögen** ganz oben auf der Übersicht (Sparguthaben + Vermögenswerte − Verbindlichkeiten) mit **Ziel** und voraussichtlichem Datum
-- **Passive Einnahmen** (Zinsen, Dividenden, Mieten) mit **Ziel pro Monat**, Ø der letzten 12 Monate und nötigem Kapital bei 4 %
+- **Passive Einnahmen** (Zinsen, Dividenden, Mieten, Kindergeld) mit **Ziel pro Monat**, Ø der letzten 12 Monate und nötigem Kapital bei 4 %
 - **Vermögenswerte** (beliebig viele): Immobilie mit Wert, Restschuld und Eigenkapital, Gold, Depot, Konto, Krypto u. a.; Nettovermögen mit Aufteilung
 - **Sparen**: Sparguthaben mit Verlauf über 12 Monate und **beliebig viele Sparziele** – jeweils mit Fortschritt, **voraussichtlichem Datum bis zum Erreichen** und optionalem Wunschtermin („Im Plan“ / nötige Sparrate pro Monat)
 - **Monatliche Buchungen** (Gehalt, Miete, Sparplan …) werden automatisch jeden Monat angelegt

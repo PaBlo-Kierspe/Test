@@ -42,7 +42,7 @@ enum Cat: String, Codable, CaseIterable, Identifiable {
     // Einnahmen
     case gehalt, zinsen
     case mieteEin = "miete_ein"
-    case dividende, nebenjob
+    case dividende, kindergeld, nebenjob
     case sonstEin = "sonst_ein"
     // Ausgaben
     case wohnen, lebensmittel, mobil, versich, freizeit, gesund, abos
@@ -55,7 +55,7 @@ enum Cat: String, Codable, CaseIterable, Identifiable {
 
     var kind: Kind {
         switch self {
-        case .gehalt, .zinsen, .mieteEin, .dividende, .nebenjob, .sonstEin: return .income
+        case .gehalt, .zinsen, .mieteEin, .dividende, .kindergeld, .nebenjob, .sonstEin: return .income
         case .wohnen, .lebensmittel, .mobil, .versich, .freizeit, .gesund, .abos, .sonstAus: return .expense
         case .tagesgeld, .etf, .notgroschen, .rente, .sonstSpar: return .saving
         }
@@ -67,6 +67,7 @@ enum Cat: String, Codable, CaseIterable, Identifiable {
         case .zinsen: return "Zinsen"
         case .mieteEin: return "Mieteinnahmen"
         case .dividende: return "Dividenden"
+        case .kindergeld: return "Kindergeld"
         case .nebenjob: return "Nebenjob"
         case .sonstEin, .sonstAus, .sonstSpar: return "Sonstiges"
         case .wohnen: return "Wohnen"
@@ -89,6 +90,7 @@ enum Cat: String, Codable, CaseIterable, Identifiable {
         case .zinsen: return "percent"
         case .mieteEin: return "key.fill"
         case .dividende: return "chart.line.uptrend.xyaxis"
+        case .kindergeld: return "figure.and.child.holdinghands"
         case .nebenjob: return "hammer.fill"
         case .sonstEin: return "plus"
         case .wohnen: return "house.fill"
@@ -107,8 +109,8 @@ enum Cat: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Zinsen, Mieten und Dividenden zählen als passives Einkommen.
-    var isPassive: Bool { self == .zinsen || self == .mieteEin || self == .dividende }
+    /// Zinsen, Mieten, Dividenden und Kindergeld zählen als passives Einkommen.
+    var isPassive: Bool { self == .zinsen || self == .mieteEin || self == .dividende || self == .kindergeld }
 
     var color: Color {
         switch kind {
@@ -117,6 +119,7 @@ enum Cat: String, Codable, CaseIterable, Identifiable {
             case .zinsen: return Palette.series[0]
             case .mieteEin: return Palette.series[3]
             case .dividende: return Palette.series[6]
+            case .kindergeld: return Palette.series[4]
             default: return Palette.income
             }
         case .saving:

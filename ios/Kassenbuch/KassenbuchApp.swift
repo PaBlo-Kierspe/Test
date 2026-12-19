@@ -24,7 +24,7 @@ enum ListFilter: Hashable, CaseIterable {
         switch self {
         case .all: return "Alle"
         case .income: return "Einnahmen"
-        case .passive: return "Zinsen · Mieten · Dividenden"
+        case .passive: return "Passive Einnahmen"
         case .expense: return "Ausgaben"
         case .saving: return "Ersparnisse"
         }
