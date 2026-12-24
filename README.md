@@ -4,36 +4,43 @@ Das Repository enthält zwei Versionen:
 
 | | Native iPhone-App (`ios/`) | Web-App (`index.html`) |
 |---|---|---|
-| Technik | Swift, SwiftUI, SwiftData, Swift Charts | HTML/JS, als PWA installierbar |
-| Installation | Xcode (Mac) oder Sideloading | Safari → „Zum Home-Bildschirm“ |
-| Face-ID-Sperre | ja | nein |
+| Technik | Swift, SwiftUI, SwiftData, Swift Charts, StoreKit 2 | HTML/JS, als PWA installierbar |
+| Vertrieb | App Store (kostenlos + Pro-Kauf) | Safari → „Zum Home-Bildschirm“ |
+| Face-ID-Sperre | ja (Pro) | nein |
 | Backups | gleiches Format, gegenseitig ladbar | |
 
-## Native iPhone-App installieren
+## App Store (ohne Mac)
 
-**Mit Mac (empfohlen, kostenlos):**
-1. Xcode 16 oder neuer aus dem App Store installieren.
-2. `ios/Kassenbuch.xcodeproj` öffnen.
-3. Links das Projekt *Kassenbuch* → *Signing & Capabilities* → bei *Team* deine Apple-ID wählen
-   (ggf. *Bundle Identifier* ändern, z. B. `de.deinname.kassenbuch`).
-4. iPhone per Kabel anschließen, oben als Ziel auswählen und auf ▶︎ klicken.
-5. Auf dem iPhone: *Einstellungen → Allgemein → VPN & Geräteverwaltung* → Entwickler vertrauen.
-   Ab iOS 16 zusätzlich *Einstellungen → Datenschutz & Sicherheit → Entwicklermodus* einschalten.
+Alles läuft über GitHub Actions auf Mac-Rechnern in der Cloud:
 
-Mit einer kostenlosen Apple-ID läuft die App 7 Tage und muss dann erneut über Xcode installiert
-werden. Mit dem Apple Developer Program (99 €/Jahr) gilt sie ein Jahr, und du kannst sie über
-TestFlight oder den App Store verteilen.
+| Workflow | Wann | Ergebnis |
+|---|---|---|
+| **iOS-App bauen** (`ios-build.yml`) | bei jeder Änderung in `ios/` | Prüf-Build und App-Store-Screenshots (iPhone 6,9 Zoll, unter *Artifacts*) |
+| **App Store – hochladen** (`ios-release.yml`) | von Hand (*Run workflow*) | signierter Build in App Store Connect / TestFlight |
 
-**Ohne Mac:** Der GitHub-Workflow *iOS-App bauen* erzeugt bei jedem Push eine unsignierte
-`Kassenbuch-unsigniert.ipa` (unter *Actions → Lauf → Artifacts*). Diese kannst du z. B. mit
-Sideloadly (Windows/Mac) oder AltStore mit deiner Apple-ID signieren und aufs iPhone laden.
+Für den Upload braucht das Repository vier Secrets: `APPLE_TEAM_ID`, `ASC_KEY_ID`,
+`ASC_ISSUER_ID`, `ASC_KEY_P8` (App-Store-Connect-API-Schlüssel mit Admin-Rechten).
 
-### Funktionen der nativen App
-- Alles aus der Web-Version (Übersicht, Buchungen, Jahr, Sparen mit Sparzielen und
-  voraussichtlichem Datum, monatliche Buchungen, CSV-Export, Backups)
-- Native Diagramme (Swift Charts), Suche über alle Buchungen, Wischen zum Löschen
-- Sperre mit Face ID / Touch ID / Code, Inhalt im App-Umschalter verborgen
-- Hell- und Dunkelmodus, Backups der Web-Version lassen sich importieren
+Feste IDs, die in App Store Connect genau so angelegt werden müssen:
+
+- Bundle-ID: `de.finanziellfrei.app`
+- In-App-Kauf (nicht verbrauchbar): `finanziellfrei.pro`
+
+Pflichtseiten für den Store-Eintrag: [`support.html`](support.html) (Support-URL, Impressum) und
+[`datenschutz.html`](datenschutz.html) (Datenschutz-URL). Name und Anschrift dort vor dem Einreichen eintragen.
+
+### Kostenlos und Pro
+
+| Kostenlos | Pro (einmaliger Kauf) |
+|---|---|
+| Einnahmen, Ausgaben, Ersparnisse, passive Einnahmen mit Haken | Vermögenswerte (Immobilie mit Restschuld, Gold, Depot …) |
+| Übersicht, Diagramme, Jahrestabelle, Suche | Gesamtvermögen mit Verlauf |
+| Monatliche Buchungen | Ziele für Gesamtvermögen und passive Einnahmen |
+| Ein Sparziel mit Prognose | Unbegrenzt viele Sparziele |
+| Backup sichern und laden | CSV-Export, Sperre mit Face ID |
+
+### Mit Mac (zum Entwickeln)
+`ios/Kassenbuch.xcodeproj` in Xcode 16 öffnen, unter *Signing & Capabilities* ein Team wählen und starten.
 
 ---
 
