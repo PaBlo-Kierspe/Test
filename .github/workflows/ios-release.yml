@@ -1,0 +1,107 @@
+name: App Store – hochladen (TestFlight)
+
+# Startet nur von Hand: GitHub → Actions → „App Store – hochladen“ → „Run workflow“.
+# Benötigte Secrets (Settings → Secrets and variables → Actions):
+#   APPLE_TEAM_ID   – Team-ID aus developer.apple.com → Mitgliedschaft (10 Zeichen)
+#   ASC_KEY_ID      – Schlüssel-ID des App-Store-Connect-API-Schlüssels
+#   ASC_ISSUER_ID   – Issuer-ID (steht über der Schlüsselliste)
+#   ASC_KEY_P8      – kompletter Inhalt der .p8-Datei (inkl. BEGIN/END-Zeilen)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versionsnummer, die im App Store angezeigt wird (z. B. 1.0)"
+        required: true
+        default: "1.0"
+
+jobs:
+  upload:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Secrets prüfen
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          missing=0
+          for n in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            if [ -z "${!n}" ]; then echo "::error::Secret $n fehlt. Siehe Anleitung, Schritt 6."; missing=1; fi
+          done
+          exit $missing
+
+      - name: API-Schlüssel ablegen
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
+          echo "KEY_PATH=$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" >> "$GITHUB_ENV"
+
+      - name: Xcode-Version
+        run: xcodebuild -version
+
+      - name: Archiv bauen und signieren
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          VERSION: ${{ github.event.inputs.version }}
+        run: |
+          # Build-Nummer = laufende Nummer dieses Workflows (muss bei jedem Upload steigen)
+          BUILD=$((GITHUB_RUN_NUMBER + 1))
+          echo "Version $VERSION, Build $BUILD"
+          xcodebuild archive \
+            -project ios/Kassenbuch.xcodeproj -scheme Kassenbuch -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Kassenbuch.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" | tail -n 80
+          exit ${PIPESTATUS[0]}
+
+      - name: Zu App Store Connect hochladen
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Kassenbuch.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -n 60
+          exit ${PIPESTATUS[0]}
+
+      - name: Fertig
+        run: echo "Hochgeladen. In 10–30 Minuten erscheint der Build in App Store Connect → TestFlight."
+
+      - name: Schlüssel entfernen
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"
