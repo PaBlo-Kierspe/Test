@@ -2,7 +2,7 @@ import Foundation
 import StoreKit
 import SwiftUI
 
-/// Einmaliger In-App-Kauf „Finanziell Frei Pro“ (StoreKit 2).
+/// Einmaliger In-App-Kauf (Pro) „Finanziell Frei Pro“ (StoreKit 2).
 ///
 /// Die Produkt-ID muss genau so in App Store Connect angelegt werden
 /// (Typ: „Nicht verbrauchbar“ / Non-Consumable).
@@ -20,7 +20,7 @@ final class ProStore {
 
     init() {
         updates = Task { [weak self] in
-            for await result in Transaction.updates {
+            for await result in StoreKit.Transaction.updates {
                 if case .verified(let t) = result {
                     await t.finish()
                     await self?.refresh()
@@ -43,7 +43,7 @@ final class ProStore {
     /// Prüft, ob der Kauf auf diesem Apple-Account besteht.
     func refresh() async {
         var owned = false
-        for await result in Transaction.currentEntitlements {
+        for await result in StoreKit.Transaction.currentEntitlements {
             if case .verified(let t) = result, t.productID == Self.productID, t.revocationDate == nil {
                 owned = true
             }
@@ -144,7 +144,6 @@ struct PaywallView: View {
     var highlight: ProFeature? = nil
 
     var body: some View {
-        @Bindable var store = store
         NavigationStack {
             ScrollView {
                 VStack(spacing: 22) {
