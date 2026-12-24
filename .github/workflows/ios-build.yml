@@ -52,6 +52,17 @@ jobs:
           rm -f screenshots/0-start.png
           ls -la screenshots
 
+      - name: Kleine Vorschau ins Protokoll (zur Kontrolle)
+        run: |
+          mkdir -p preview
+          for f in screenshots/*.png; do
+            n=$(basename "$f" .png)
+            sips -Z 900 -s format jpeg -s formatOptions 60 "$f" --out "preview/$n.jpg" >/dev/null
+            echo "PREVIEW-BEGIN $n"
+            base64 -i "preview/$n.jpg" | fold -w 4000
+            echo "PREVIEW-END $n"
+          done
+
       - uses: actions/upload-artifact@v4
         with:
           name: App-Store-Screenshots
