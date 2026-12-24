@@ -120,6 +120,8 @@ struct Totals {
     var saving = 0.0
     var passive = 0.0
     var byCat: [Cat: Double] = [:]
+    /// Passive Einnahmen je Kategorie (nach Haken, nicht nur nach Kategorie)
+    var passiveByCat: [Cat: Double] = [:]
 
     var free: Double { income - expense - saving }
     var savingsRate: Double { income > 0 ? saving / income : 0 }
@@ -142,7 +144,10 @@ extension Array where Element == Entry {
             switch e.kind {
             case .income:
                 t.income += e.amount
-                if e.cat.isPassive { t.passive += e.amount }
+                if e.isPassive {
+                    t.passive += e.amount
+                    t.passiveByCat[e.cat, default: 0] += e.amount
+                }
             case .expense: t.expense += e.amount
             case .saving: t.saving += e.amount
             }
@@ -206,6 +211,73 @@ enum Goals {
     }
 }
 
+// MARK: - Gesamtvermögen
+
+struct Wealth {
+    var savings: Double
+    var assets: Double
+    var debt: Double
+    var total: Double { savings + assets - debt }
+}
+
+enum WealthCalc {
+    static func at(_ ym: YM, entries: [Entry], assets: [Asset], startSavings: Double) -> Wealth {
+        var v = 0.0, d = 0.0
+        for a in assets {
+            let x = a.at(ym)
+            v += x.value
+            d += x.debt
+        }
+        return Wealth(savings: entries.savingsBalance(until: ym, start: startSavings), assets: v, debt: d)
+    }
+}
+
+struct HomeGoalStats {
+    var goal: Double
+    var current: Double
+    var progress: Double
+    var rest: Double
+    var rate: Double
+    var monthsLeft: Int?
+    var eta: YM?
+}
+
+struct PassiveGoalStats {
+    var goal: Double
+    var average: Double
+    var months: Int
+    var progress: Double
+    var gap: Double
+    /// nötiges zusätzliches Kapital bei 4 % Ertrag im Jahr
+    var capital: Double { gap * 12 / 0.04 }
+}
+
+enum HomeGoals {
+    /// Ziel Gesamtvermögen: Prognose aus dem Zuwachs der letzten 12 Monate.
+    static func wealth(goal: Double, entries: [Entry], assets: [Asset], startSavings: Double) -> HomeGoalStats {
+        let now = YM.now
+        let cur = WealthCalc.at(now, entries: entries, assets: assets, startSavings: startSavings).total
+        let before = WealthCalc.at(now.adding(-12), entries: entries, assets: assets, startSavings: startSavings).total
+        let rate = (cur - before) / 12
+        let rest = max(0, goal - cur)
+        var n: Int? = nil
+        if rest > 0, rate > 0 { n = Int((rest / rate).rounded(.up)) }
+        return HomeGoalStats(goal: goal, current: cur, progress: goal > 0 ? max(0, cur / goal) : 0,
+                             rest: rest, rate: rate, monthsLeft: n, eta: n.map { now.adding($0) })
+    }
+
+    /// Ziel passive Einnahmen: Ø der letzten bis zu 12 Monate seit der ersten Buchung.
+    static func passive(goal: Double, entries: [Entry]) -> PassiveGoalStats {
+        let now = YM.now
+        let first = entries.map(\.date).min().map { YM($0) } ?? now
+        let months = (0..<12).map { now.adding($0 - 11) }.filter { $0 >= first }
+        let total = months.reduce(0) { $0 + entries.inMonth($1).totals().passive }
+        let avg = months.isEmpty ? 0 : total / Double(months.count)
+        return PassiveGoalStats(goal: goal, average: avg, months: months.count,
+                                progress: goal > 0 ? avg / goal : 0, gap: max(0, goal - avg))
+    }
+}
+
 // MARK: - Monatliche Buchungen anlegen
 
 enum Recurring {
@@ -218,7 +290,8 @@ enum Recurring {
             var guardCount = 0
             while next <= now && guardCount < 240 {
                 context.insert(Entry(kind: rule.kind, cat: rule.cat, amount: rule.amount,
-                                     date: next.date(day: rule.day), note: rule.note, ruleID: rule.uid))
+                                     date: next.date(day: rule.day), note: rule.note, ruleID: rule.uid,
+                                     passive: rule.passiveFlag))
                 next = next.adding(1)
                 guardCount += 1
             }
@@ -235,6 +308,9 @@ enum Store {
         (try? context.fetch(FetchDescriptor<Entry>()))?.forEach { context.delete($0) }
         (try? context.fetch(FetchDescriptor<RecurringRule>()))?.forEach { context.delete($0) }
         (try? context.fetch(FetchDescriptor<SavingsGoal>()))?.forEach { context.delete($0) }
+        (try? context.fetch(FetchDescriptor<Asset>()))?.forEach { context.delete($0) }
+        UserDefaults.standard.removeObject(forKey: "wealthGoal")
+        UserDefaults.standard.removeObject(forKey: "passiveGoal")
         try? context.save()
     }
 }

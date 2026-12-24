@@ -198,6 +198,7 @@ struct EntryRow: View {
                     Text(entry.cat.name).font(.body.weight(.semibold)).lineLimit(1)
                     if entry.ruleID != nil { Tag("monatlich") }
                     if entry.kind == .saving { Tag("Sparen") }
+                    if entry.isPassive { Tag("passiv") }
                 }
                 Text(entry.note.isEmpty ? entry.kind.single : entry.note)
                     .font(.subheadline)
@@ -256,6 +257,7 @@ struct KPITile: View {
     let kind: Kind
     let value: Double
     var caption: String? = nil
+    var extra: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -268,6 +270,9 @@ struct KPITile: View {
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.55)
+            if let extra {
+                Text(extra).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+            }
             if let caption {
                 Text(caption).font(.caption2).foregroundStyle(.tertiary).lineLimit(2)
             }

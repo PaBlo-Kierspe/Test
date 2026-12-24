@@ -5,6 +5,7 @@ import Charts
 struct OverviewView: View {
     @Environment(AppState.self) private var state
     @Query(sort: \Entry.date, order: .reverse) private var entries: [Entry]
+    @Query(sort: \Asset.createdAt) private var assets: [Asset]
 
     var body: some View {
         let t = entries.inMonth(state.month).totals()
@@ -14,19 +15,21 @@ struct OverviewView: View {
                 VStack(spacing: 14) {
                     MonthSwitcher()
                     DemoBanner()
-                    HeroCard(month: state.month, t: t)
+                    WealthHeroCard(entries: entries, assets: assets)
                     HStack(spacing: 10) {
                         ForEach(Kind.allCases) { k in
                             Button {
                                 state.filter = .from(k)
                                 state.tab = .entries
                             } label: {
-                                KPITile(kind: k, value: t[k], caption: delta(t[k], prev[k]))
+                                KPITile(kind: k, value: t[k], caption: delta(t[k], prev[k]),
+                                        extra: k == .income ? "davon passiv \(Fmt.eur(t.passive))" : nil)
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                    PassiveCard(t: t, yearPassive: entries.inYear(state.month.year).totals().passive, year: state.month.year)
+                    PassiveCard(t: t, yearPassive: entries.inYear(state.month.year).totals().passive, year: state.month.year, entries: entries)
+                    HeroCard(month: state.month, t: t)
                     ExpenseDonutCard(title: "Ausgaben nach Kategorie", t: t, emptyHint: "Tippe auf + um die erste Ausgabe für \(state.month.title) zu erfassen.")
                     SixMonthCard(entries: entries)
                 }
@@ -52,28 +55,31 @@ struct HeroCard: View {
     let t: Totals
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("FREI VERFÜGBAR · \(month.title.uppercased())")
-                .font(.caption.weight(.semibold)).tracking(0.6).opacity(0.7)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                SectionLabel("Frei verfügbar · \(month.title)")
+                Spacer()
+                Text("Sparquote \(Fmt.pct(t.savingsRate))").font(.footnote).foregroundStyle(.secondary)
+            }
             Text(Fmt.eur(t.free))
-                .font(.system(size: 40, weight: .bold))
+                .font(.system(size: 26, weight: .bold))
+                .foregroundStyle(t.free < 0 ? Palette.negative : .primary)
                 .monospacedDigit()
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
                 .contentTransition(.numericText())
-            Text("Einnahmen minus Ausgaben minus Ersparnisse · Sparquote \(Fmt.pct(t.savingsRate))")
-                .font(.footnote).opacity(0.75)
             FlowBar(t: t)
             HStack(spacing: 14) {
                 LegendItem(color: Palette.expense, text: "Ausgaben")
                 LegendItem(color: Palette.saving, text: "Gespart")
                 LegendItem(color: Palette.income, text: "Übrig")
             }
+            Text("Einnahmen minus Ausgaben minus Ersparnisse.")
+                .font(.footnote).foregroundStyle(.secondary)
         }
-        .foregroundStyle(Palette.inkText)
-        .padding(18)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.ink, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .animation(.snappy, value: t.free)
     }
 }
@@ -92,7 +98,7 @@ struct FlowBar: View {
             }
         }
         .frame(height: 12)
-        .background(Palette.inkText.opacity(0.18))
+        .background(Color(.tertiarySystemFill))
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .accessibilityElement()
         .accessibilityLabel("Ausgaben \(Fmt.eur(t.expense)), gespart \(Fmt.eur(t.saving)), übrig \(Fmt.eur(t.free))")
@@ -109,14 +115,18 @@ struct PassiveCard: View {
     let t: Totals
     let yearPassive: Double
     let year: Int
+    let entries: [Entry]
 
     var body: some View {
-        let items: [Cat] = [.zinsen, .mieteEin, .dividende, .kindergeld]
-        let maxV = max(items.map { t.byCat[$0] ?? 0 }.max() ?? 0, 1)
+        let items: [Cat] = Kind.income.categories.filter { $0.isPassive || (t.passiveByCat[$0] ?? 0) > 0 }
+        let maxV = max(items.map { t.passiveByCat[$0] ?? 0 }.max() ?? 0, 1)
         Card(title: "Passives Einkommen", trailing: "\(t.income > 0 ? Fmt.pct(t.passive / t.income) : "0 %") der Einnahmen") {
+            Text(Fmt.eur(t.passive))
+                .font(.system(size: 26, weight: .bold))
+                .monospacedDigit()
             VStack(spacing: 12) {
                 ForEach(items) { c in
-                    let v = t.byCat[c] ?? 0
+                    let v = t.passiveByCat[c] ?? 0
                     VStack(spacing: 6) {
                         HStack {
                             Dot(color: c.color)
@@ -128,8 +138,9 @@ struct PassiveCard: View {
                     }
                 }
             }
-            Text("Summe Monat **\(Fmt.eur(t.passive))** · \(String(year)) bisher **\(Fmt.eur(yearPassive))**")
+            Text("Alle als passiv markierten Einnahmen · \(String(year)) bisher **\(Fmt.eur(yearPassive))**")
                 .font(.footnote).foregroundStyle(.secondary)
+            HomeGoalBlock(kind: .passive, entries: entries)
         }
     }
 }

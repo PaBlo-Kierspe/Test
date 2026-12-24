@@ -6,6 +6,8 @@ struct SavingsView: View {
     @Environment(AppState.self) private var state
     @Query(sort: \Entry.date) private var entries: [Entry]
     @Query(sort: \SavingsGoal.createdAt) private var goals: [SavingsGoal]
+    @Query(sort: \Asset.createdAt) private var assets: [Asset]
+    @Environment(ProStore.self) private var store
     @AppStorage("startSavings") private var startSavings = 0.0
     @State private var editingGoal: GoalTarget?
 
@@ -41,10 +43,19 @@ struct SavingsView: View {
                         SectionLabel("Sparziele")
                         Spacer()
                         Button {
-                            editingGoal = .new
+                            if store.isPro || goals.count < ProFeature.freeGoals {
+                                editingGoal = .new
+                            } else {
+                                state.paywall = PaywallRequest(feature: .goals)
+                            }
                         } label: {
-                            Label("Sparziel", systemImage: "plus")
-                                .font(.subheadline.weight(.semibold))
+                            HStack(spacing: 6) {
+                                Label("Sparziel", systemImage: "plus")
+                                    .font(.subheadline.weight(.semibold))
+                                if !store.isPro && goals.count >= ProFeature.freeGoals {
+                                    Image(systemName: "lock.fill").font(.caption2)
+                                }
+                            }
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(Palette.ink)
@@ -70,6 +81,8 @@ struct SavingsView: View {
                             editingGoal = .edit(g)
                         }
                     }
+
+                    AssetSection(entries: entries, assets: assets)
 
                     if !byCat.isEmpty {
                         Card(title: "Wohin das Ersparte geht") {
@@ -128,21 +141,22 @@ struct SavePoint: Identifiable {
 
 struct SavingsChart: View {
     let points: [SavePoint]
+    var color: Color = Palette.saving
 
     var body: some View {
         Chart {
             ForEach(points) { p in
                 AreaMark(x: .value("Monat", p.ym.firstDay, unit: .month), y: .value("Guthaben", p.value))
-                    .foregroundStyle(LinearGradient(colors: [Palette.saving.opacity(0.28), Palette.saving.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                    .foregroundStyle(LinearGradient(colors: [color.opacity(0.28), color.opacity(0.02)], startPoint: .top, endPoint: .bottom))
                     .interpolationMethod(.monotone)
                 LineMark(x: .value("Monat", p.ym.firstDay, unit: .month), y: .value("Guthaben", p.value))
-                    .foregroundStyle(Palette.saving)
+                    .foregroundStyle(color)
                     .lineStyle(StrokeStyle(lineWidth: 2.5))
                     .interpolationMethod(.monotone)
             }
             if let last = points.last {
                 PointMark(x: .value("Monat", last.ym.firstDay, unit: .month), y: .value("Guthaben", last.value))
-                    .foregroundStyle(Palette.saving)
+                    .foregroundStyle(color)
                     .symbolSize(70)
             }
         }

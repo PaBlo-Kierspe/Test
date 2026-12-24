@@ -142,8 +142,10 @@ final class Entry {
     var date: Date = Date()
     var note: String = ""
     var ruleID: UUID?
+    /// Eigener Haken „Passive Einnahme“. nil = Standard der Kategorie.
+    var passiveFlag: Bool?
 
-    init(kind: Kind, cat: Cat, amount: Double, date: Date, note: String = "", ruleID: UUID? = nil) {
+    init(kind: Kind, cat: Cat, amount: Double, date: Date, note: String = "", ruleID: UUID? = nil, passive: Bool? = nil) {
         self.uid = UUID()
         self.kindRaw = kind.rawValue
         self.catRaw = cat.rawValue
@@ -151,7 +153,11 @@ final class Entry {
         self.date = date
         self.note = note
         self.ruleID = ruleID
+        self.passiveFlag = kind == .income ? passive : nil
     }
+
+    /// Zählt diese Buchung zum passiven Einkommen?
+    var isPassive: Bool { kind == .income && (passiveFlag ?? cat.isPassive) }
 
     var kind: Kind {
         get { Kind(rawValue: kindRaw) ?? .expense }
@@ -174,8 +180,9 @@ final class RecurringRule {
     var day: Int = 1
     /// Erster Tag des nächsten Monats, für den noch eine Buchung angelegt werden muss.
     var nextMonth: Date = Date()
+    var passiveFlag: Bool?
 
-    init(kind: Kind, cat: Cat, amount: Double, note: String, day: Int, nextMonth: Date) {
+    init(kind: Kind, cat: Cat, amount: Double, note: String, day: Int, nextMonth: Date, passive: Bool? = nil) {
         self.uid = UUID()
         self.kindRaw = kind.rawValue
         self.catRaw = cat.rawValue
@@ -183,6 +190,7 @@ final class RecurringRule {
         self.note = note
         self.day = day
         self.nextMonth = nextMonth
+        self.passiveFlag = kind == .income ? passive : nil
     }
 
     var kind: Kind { Kind(rawValue: kindRaw) ?? .expense }
@@ -210,6 +218,122 @@ final class SavingsGoal {
 
     var scopeName: String {
         scope == "all" ? "Gesamtes Erspartes" : (Cat(rawValue: scope)?.name ?? "Gesamtes Erspartes")
+    }
+}
+
+// MARK: - Vermögenswerte
+
+enum AssetType: String, Codable, CaseIterable, Identifiable {
+    case immobilie, gold, depot, konto, krypto, vorsorge, fahrzeug, sonstiges
+
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .immobilie: return "Immobilie"
+        case .gold: return "Gold & Edelmetalle"
+        case .depot: return "Depot / ETF / Aktien"
+        case .konto: return "Tagesgeld & Konto"
+        case .krypto: return "Krypto"
+        case .vorsorge: return "Altersvorsorge"
+        case .fahrzeug: return "Fahrzeug"
+        case .sonstiges: return "Sonstiges"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .immobilie: return "building.2.fill"
+        case .gold: return "seal.fill"
+        case .depot: return "chart.line.uptrend.xyaxis"
+        case .konto: return "eurosign.circle.fill"
+        case .krypto: return "bitcoinsign.circle.fill"
+        case .vorsorge: return "hourglass"
+        case .fahrzeug: return "car.fill"
+        case .sonstiges: return "square.stack.3d.up.fill"
+        }
+    }
+
+    /// Nur bei Immobilien werden Verbindlichkeiten (Restschuld) erfasst.
+    var hasDebt: Bool { self == .immobilie }
+
+    var color: Color {
+        switch self {
+        case .immobilie: return Palette.series[3]
+        case .gold: return Palette.series[6]
+        case .depot: return Palette.series[0]
+        case .konto: return Palette.series[2]
+        case .krypto: return Palette.series[1]
+        case .vorsorge: return Palette.series[5]
+        case .fahrzeug: return Palette.series[4]
+        case .sonstiges: return Palette.series[7]
+        }
+    }
+}
+
+/// Ein erfasster Stand (Wert und Restschuld) zu einem Tag.
+struct AssetPoint: Codable, Hashable {
+    var date: Date
+    var value: Double
+    var debt: Double
+}
+
+@Model
+final class Asset {
+    var uid: UUID = UUID()
+    var typeRaw: String = AssetType.sonstiges.rawValue
+    var name: String = ""
+    var value: Double = 0
+    var debt: Double = 0
+    var note: String = ""
+    var updatedAt: Date = Date()
+    var createdAt: Date = Date()
+    var history: [AssetPoint] = []
+
+    init(type: AssetType, name: String, value: Double, debt: Double, note: String = "", date: Date = Date(), history: [AssetPoint]? = nil) {
+        self.uid = UUID()
+        self.typeRaw = type.rawValue
+        self.name = name
+        self.value = value
+        self.debt = type.hasDebt ? debt : 0
+        self.note = note
+        self.updatedAt = date
+        self.createdAt = Date()
+        self.history = history ?? [AssetPoint(date: date, value: value, debt: type.hasDebt ? debt : 0)]
+    }
+
+    var type: AssetType {
+        get { AssetType(rawValue: typeRaw) ?? .sonstiges }
+        set { typeRaw = newValue.rawValue }
+    }
+
+    var displayName: String { name.isEmpty ? type.name : name }
+    var effectiveDebt: Double { type.hasDebt ? debt : 0 }
+    var net: Double { value - effectiveDebt }
+
+    /// Stand am Ende des Monats. Vor dem ersten Stand gilt der erste Stand,
+    /// damit die Kurve beim Erfassen nicht springt.
+    func at(_ ym: YM) -> (value: Double, debt: Double) {
+        let points = history.isEmpty ? [AssetPoint(date: updatedAt, value: value, debt: debt)] : history.sorted { $0.date < $1.date }
+        let end = ym.adding(1).firstDay
+        let p = points.last(where: { $0.date < end }) ?? points[0]
+        return (p.value, type.hasDebt ? p.debt : 0)
+    }
+
+    /// Neuen Stand erfassen (gleicher Tag wird ersetzt).
+    func record(value: Double, debt: Double, on date: Date = Date()) {
+        let d = type.hasDebt ? debt : 0
+        let changed = value != self.value || d != self.debt
+        self.value = value
+        self.debt = d
+        guard changed || history.isEmpty else { return }
+        updatedAt = date
+        let point = AssetPoint(date: date, value: value, debt: d)
+        if let last = history.last, Calendar.current.isDate(last.date, inSameDayAs: date) {
+            history[history.count - 1] = point
+        } else {
+            history.append(point)
+        }
     }
 }
 

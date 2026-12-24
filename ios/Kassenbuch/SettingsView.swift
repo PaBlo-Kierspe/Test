@@ -7,7 +7,12 @@ struct SettingsView: View {
     @Query(sort: \Entry.date) private var entries: [Entry]
     @Query(sort: \RecurringRule.day) private var rules: [RecurringRule]
     @Query(sort: \SavingsGoal.createdAt) private var goals: [SavingsGoal]
+    @Query(sort: \Asset.createdAt) private var assets: [Asset]
+    @Environment(ProStore.self) private var store
+    @Environment(AppState.self) private var state
     @AppStorage("startSavings") private var startSavings = 0.0
+    @AppStorage("wealthGoal") private var wealthGoal = 0.0
+    @AppStorage("passiveGoal") private var passiveGoal = 0.0
     @AppStorage("lockEnabled") private var lockEnabled = false
     @AppStorage("demoActive") private var demo = false
 
@@ -20,6 +25,32 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    if store.isPro {
+                        Label("Finanziell Frei Pro ist freigeschaltet", systemImage: "checkmark.seal.fill")
+                            .foregroundStyle(Palette.income)
+                    } else {
+                        Button {
+                            state.paywall = PaywallRequest()
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "sparkles")
+                                    .foregroundStyle(Palette.inkText)
+                                    .frame(width: 34, height: 34)
+                                    .background(Palette.ink, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Pro freischalten").fontWeight(.semibold)
+                                    Text("Vermögenswerte, mehr Ziele, Face ID …").font(.footnote).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Text(store.priceText).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        Button("Käufe wiederherstellen") { Task { await store.restore() } }
+                    }
+                }
+
                 Section {
                     HStack {
                         Text("Startguthaben")
@@ -66,8 +97,19 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle(isOn: $lockEnabled) {
-                        Label(biometryName, systemImage: biometryIcon)
+                    if store.isPro {
+                        Toggle(isOn: $lockEnabled) {
+                            Label(biometryName, systemImage: biometryIcon)
+                        }
+                    } else {
+                        Button { state.paywall = PaywallRequest(feature: .lock) } label: {
+                            HStack {
+                                Label(biometryName, systemImage: biometryIcon)
+                                Spacer()
+                                ProBadge()
+                            }
+                        }
+                        .buttonStyle(.plain)
                     }
                 } header: {
                     Text("Schutz")
@@ -76,12 +118,23 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    ShareLink(item: ExportFile(filename: "Finanziell-Frei-\(Fmt.isoDay.string(from: Date())).csv", data: Backup.makeCSV(entries: entries)),
-                              preview: SharePreview("Finanziell Frei als CSV")) {
-                        Label("Als CSV exportieren (Excel, Numbers)", systemImage: "tablecells")
+                    if store.isPro {
+                        ShareLink(item: ExportFile(filename: "Finanziell-Frei-\(Fmt.isoDay.string(from: Date())).csv", data: Backup.makeCSV(entries: entries)),
+                                  preview: SharePreview("Finanziell Frei als CSV")) {
+                            Label("Als CSV exportieren (Excel, Numbers)", systemImage: "tablecells")
+                        }
+                    } else {
+                        Button { state.paywall = PaywallRequest(feature: .csv) } label: {
+                            HStack {
+                                Label("Als CSV exportieren (Excel, Numbers)", systemImage: "tablecells")
+                                Spacer()
+                                ProBadge()
+                            }
+                        }
                     }
                     ShareLink(item: ExportFile(filename: "Finanziell-Frei-Backup-\(Fmt.isoDay.string(from: Date())).json",
-                                               data: Backup.makeJSON(entries: entries, rules: rules, goals: goals, startSavings: startSavings)),
+                                               data: Backup.makeJSON(entries: entries, rules: rules, goals: goals, assets: assets, startSavings: startSavings,
+                                                                     wealthGoal: wealthGoal, passiveGoal: passiveGoal)),
                               preview: SharePreview("Finanziell-Frei-Backup")) {
                         Label("Backup sichern", systemImage: "square.and.arrow.up")
                     }
@@ -109,6 +162,12 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Link(destination: Legal.supportURL) { Label("Hilfe & Kontakt", systemImage: "questionmark.circle") }
+                    Link(destination: Legal.privacyURL) { Label("Datenschutz", systemImage: "hand.raised") }
+                    Link(destination: Legal.termsURL) { Label("Nutzungsbedingungen", systemImage: "doc.text") }
+                }
+
+                Section {
                     LabeledContent("Buchungen", value: "\(entries.count)")
                     LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")
                 }
@@ -131,6 +190,8 @@ struct SettingsView: View {
                     do {
                         let result = try Backup.restore(data, into: context)
                         startSavings = result.startSavings
+                        wealthGoal = result.wealthGoal
+                        passiveGoal = result.passiveGoal
                         startText = result.startSavings == 0 ? "" : Fmt.number(result.startSavings)
                         demo = false
                         Recurring.materialize(context)

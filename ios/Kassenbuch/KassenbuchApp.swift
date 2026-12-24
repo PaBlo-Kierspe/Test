@@ -4,12 +4,15 @@ import LocalAuthentication
 
 @main
 struct KassenbuchApp: App {
+    @State private var store = ProStore()
+
     var body: some Scene {
         WindowGroup {
             RootView()
+                .environment(store)
                 .environment(\.locale, Fmt.de)
         }
-        .modelContainer(for: [Entry.self, RecurringRule.self, SavingsGoal.self])
+        .modelContainer(for: [Entry.self, RecurringRule.self, SavingsGoal.self, Asset.self])
     }
 }
 
@@ -34,7 +37,7 @@ enum ListFilter: Hashable, CaseIterable {
         switch self {
         case .all: return true
         case .income: return e.kind == .income
-        case .passive: return e.kind == .income && e.cat.isPassive
+        case .passive: return e.isPassive
         case .expense: return e.kind == .expense
         case .saving: return e.kind == .saving
         }
@@ -61,8 +64,16 @@ enum EditorTarget: Identifiable {
     }
 }
 
+/// Anfrage, die Kaufseite zu zeigen (optional mit hervorgehobener Funktion).
+struct PaywallRequest: Identifiable {
+    let id = UUID()
+    var feature: ProFeature?
+}
+
 @Observable
 final class AppState {
+    var paywall: PaywallRequest?
+
     var month = YM.now
     var year = YM.now.year
     var tab: AppTab = .overview
@@ -115,6 +126,7 @@ final class AppLock {
 struct RootView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var phase
+    @Environment(ProStore.self) private var store
     @State private var state = AppState()
     @State private var lock = AppLock()
     @AppStorage("seeded") private var seeded = false
@@ -164,8 +176,13 @@ struct RootView: View {
                 .environment(state)
                 .environment(\.locale, Fmt.de)
         }
+        .sheet(item: $s.paywall) { req in
+            PaywallView(highlight: req.feature)
+                .environment(store)
+                .environment(\.locale, Fmt.de)
+        }
         .overlay {
-            if lockEnabled && (lock.locked || phase != .active) {
+            if lockActive && (lock.locked || phase != .active) {
                 LockScreen(lock: lock)
             }
         }
@@ -180,19 +197,24 @@ struct RootView: View {
                 seeded = true
             }
             Recurring.materialize(context)
-            if lockEnabled {
+            if lockActive {
                 lock.locked = true
                 lock.unlock()
             }
         }
         .onChange(of: phase) { _, newPhase in
-            if newPhase == .background && lockEnabled { lock.locked = true }
+            if newPhase == .background && lockActive { lock.locked = true }
             if newPhase == .active {
                 Recurring.materialize(context)
-                if lockEnabled && lock.locked { lock.unlock() }
+                if lockActive && lock.locked { lock.unlock() }
             }
         }
     }
+}
+
+extension RootView {
+    /// Die Sperre ist eine Pro-Funktion.
+    private var lockActive: Bool { lockEnabled && store.isPro }
 }
 
 struct LockScreen: View {

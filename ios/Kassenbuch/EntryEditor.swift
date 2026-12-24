@@ -15,6 +15,9 @@ struct EntryEditor: View {
     @State private var date: Date
     @State private var note: String
     @State private var repeatMonthly = false
+    @State private var passive: Bool
+    /// Hat der Nutzer den Haken selbst gesetzt? Dann nicht mehr automatisch umstellen.
+    @State private var passiveTouched = false
     @State private var confirmDelete = false
     @State private var error: String?
     @FocusState private var amountFocused: Bool
@@ -28,12 +31,15 @@ struct EntryEditor: View {
             _amountText = State(initialValue: "")
             _date = State(initialValue: defaultDate)
             _note = State(initialValue: "")
+            _passive = State(initialValue: k == .income && k.categories[0].isPassive)
         case .edit(let e):
             _kind = State(initialValue: e.kind)
             _cat = State(initialValue: e.cat)
             _amountText = State(initialValue: Fmt.number(e.amount))
             _date = State(initialValue: e.date)
             _note = State(initialValue: e.note)
+            _passive = State(initialValue: e.isPassive)
+            _passiveTouched = State(initialValue: e.passiveFlag != nil)
         }
     }
 
@@ -91,6 +97,17 @@ struct EntryEditor: View {
                     .padding(.vertical, 4)
                 }
 
+                if kind == .income {
+                    Section {
+                        Toggle(isOn: Binding(get: { passive }, set: { passive = $0; passiveTouched = true })) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Passive Einnahme")
+                                Text("zählt zu „davon passiv“ und zum Ziel").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+
                 Section {
                     DatePicker("Datum", selection: $date, displayedComponents: .date)
                     TextField("Notiz (optional)", text: $note)
@@ -119,6 +136,10 @@ struct EntryEditor: View {
             }
             .onChange(of: kind) { _, k in
                 if cat.kind != k { cat = k.categories[0] }
+                if !passiveTouched { passive = k == .income && cat.isPassive }
+            }
+            .onChange(of: cat) { _, c in
+                if !passiveTouched { passive = c.kind == .income && c.isPassive }
             }
             .confirmationDialog("Buchung wirklich löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Löschen", role: .destructive) {
@@ -138,6 +159,7 @@ struct EntryEditor: View {
         }
         let amount = (value * 100).rounded() / 100
         let trimmed = note.trimmingCharacters(in: .whitespaces)
+        let passiveFlag: Bool? = kind == .income ? passive : nil
 
         if let e = editing {
             e.kind = kind
@@ -145,12 +167,14 @@ struct EntryEditor: View {
             e.amount = amount
             e.date = date
             e.note = trimmed
+            e.passiveFlag = passiveFlag
             if let rid = e.ruleID,
                let rule = try? context.fetch(FetchDescriptor<RecurringRule>(predicate: #Predicate { $0.uid == rid })).first {
                 rule.kindRaw = kind.rawValue
                 rule.catRaw = cat.rawValue
                 rule.amount = amount
                 rule.note = trimmed
+                rule.passiveFlag = passiveFlag
             }
         } else {
             if demo {
@@ -163,11 +187,11 @@ struct EntryEditor: View {
                 let ym = YM(date)
                 let rule = RecurringRule(kind: kind, cat: cat, amount: amount, note: trimmed,
                                          day: Calendar.current.component(.day, from: date),
-                                         nextMonth: ym.adding(1).firstDay)
+                                         nextMonth: ym.adding(1).firstDay, passive: passiveFlag)
                 context.insert(rule)
                 ruleID = rule.uid
             }
-            context.insert(Entry(kind: kind, cat: cat, amount: amount, date: date, note: trimmed, ruleID: ruleID))
+            context.insert(Entry(kind: kind, cat: cat, amount: amount, date: date, note: trimmed, ruleID: ruleID, passive: passiveFlag))
         }
         try? context.save()
         if editing == nil { Recurring.materialize(context) }
