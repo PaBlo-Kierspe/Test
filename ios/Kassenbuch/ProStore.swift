@@ -27,8 +27,18 @@ final class ProStore {
                 }
             }
         }
+        #if DEBUG
+        if ScreenshotMode.forcePro { isPro = true }
+        #endif
         Task { await load() }
     }
+
+    #if DEBUG
+    /// Für Screenshots im Test-Build
+    private var forcedPro: Bool { ScreenshotMode.forcePro }
+    #else
+    private var forcedPro: Bool { false }
+    #endif
 
     /// Preis in der Landeswährung, z. B. „9,99 €“.
     var priceText: String { product?.displayPrice ?? "" }
@@ -91,6 +101,7 @@ final class ProStore {
     }
 
     private func setPro(_ value: Bool) {
+        let value = value || forcedPro
         isPro = value
         UserDefaults.standard.set(value, forKey: "isPro")
     }

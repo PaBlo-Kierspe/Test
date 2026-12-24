@@ -197,6 +197,9 @@ struct RootView: View {
                 seeded = true
             }
             Recurring.materialize(context)
+            #if DEBUG
+            ScreenshotMode.apply(to: state)
+            #endif
             if lockActive {
                 lock.locked = true
                 lock.unlock()
@@ -211,6 +214,28 @@ struct RootView: View {
         }
     }
 }
+
+#if DEBUG
+/// Nur im Test-Build: steuert die App für automatische App-Store-Screenshots.
+/// Start-Argumente: -screenTab overview|entries|year|savings|more, -screenPaywall
+enum ScreenshotMode {
+    static var args: [String] { ProcessInfo.processInfo.arguments }
+    static var forcePro: Bool { args.contains("-screenPro") }
+
+    static func apply(to state: AppState) {
+        if let i = args.firstIndex(of: "-screenTab"), i + 1 < args.count {
+            switch args[i + 1] {
+            case "entries": state.tab = .entries
+            case "year": state.tab = .year
+            case "savings": state.tab = .savings
+            case "more": state.tab = .more
+            default: state.tab = .overview
+            }
+        }
+        if args.contains("-screenPaywall") { state.paywall = PaywallRequest(feature: .assets) }
+    }
+}
+#endif
 
 extension RootView {
     /// Die Sperre ist eine Pro-Funktion.
