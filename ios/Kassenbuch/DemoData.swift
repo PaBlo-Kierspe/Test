@@ -17,7 +17,7 @@ enum DemoData {
             context.insert(Entry(kind: kind, cat: cat, amount: (amount * 100).rounded() / 100, date: ym.date(day: day), note: note))
         }
 
-        for i in stride(from: 5, through: 0, by: -1) {
+        for i in stride(from: 11, through: 0, by: -1) {
             let ym = now.adding(-i)
             let lim: (Int) -> Bool = { d in i > 0 || d <= today }
             if lim(1) {

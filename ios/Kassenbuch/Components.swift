@@ -97,8 +97,16 @@ struct DemoBanner: View {
     @AppStorage("demoActive") private var demo = false
     @AppStorage("startSavings") private var startSavings = 0.0
 
+    private var hidden: Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("-screenTab")
+        #else
+        return false
+        #endif
+    }
+
     var body: some View {
-        if demo {
+        if demo && !hidden {
             HStack(spacing: 12) {
                 Text("Du siehst **Beispieldaten**, damit du die App kennenlernst.")
                     .font(.subheadline)
