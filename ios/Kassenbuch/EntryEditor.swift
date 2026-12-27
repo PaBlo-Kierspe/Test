@@ -179,7 +179,7 @@ struct EntryEditor: View {
                 rule.passiveFlag = passiveFlag
                 rule.day = Calendar.current.component(.day, from: date)
                 // Startdatum nach vorne verlegt: fehlende Monate davor nachbuchen
-                let own = (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.ruleID == rid }))) ?? []
+                let own = ((try? context.fetch(FetchDescriptor<Entry>())) ?? []).filter { $0.ruleID == rid }
                 let first = own.filter { $0.uid != e.uid }.map { YM($0.date) }.min() ?? YM.now.adding(1)
                 var ym = YM(date).adding(1)
                 while ym < first && ym <= .now {
