@@ -1209,10 +1209,27 @@ form.addEventListener('submit', e => {
   if (!$('date').value) return err('Bitte ein Datum wählen.');
   const data = { type: form.type.value, cat: form.cat.value, amount, date: $('date').value, note: $('note').value.trim() };
   if (data.type === 'income') data.passive = $('passive').checked;
+  let filled = 0;
   if (U.sel) {
     if (data.type !== 'income') delete U.sel.passive;
+    const rule = U.sel.rule && S.rules.find(r => r.id === U.sel.rule);
     Object.assign(U.sel, data);
-    if (U.sel.rule) { const r = S.rules.find(r => r.id === U.sel.rule); if (r) { Object.assign(r, { type: data.type, cat: data.cat, amount, note: data.note }); if (data.type === 'income') r.passive = data.passive; else delete r.passive; } }
+    if (rule) {
+      Object.assign(rule, { type: data.type, cat: data.cat, amount, note: data.note, day: +data.date.slice(8) });
+      if (data.type === 'income') rule.passive = data.passive; else delete rule.passive;
+      /* Startdatum nach vorne verlegt: fehlende Monate davor nachbuchen */
+      const own = S.entries.filter(e => e.rule === rule.id && e !== U.sel);
+      const first = own.reduce((m, e) => e.date < m ? e.date : m, '9999-12-31').slice(0, 7);
+      for (let ym = addM(data.date.slice(0, 7), 1); ym < first && ym <= ymNow(); ym = addM(ym, 1)) {
+        S.entries.push(Object.assign({ id: uid(), type: rule.type, amount: rule.amount, cat: rule.cat, note: rule.note, date: `${ym}-${pad(Math.min(rule.day, lastDay(ym)))}`, rule: rule.id }, typeof rule.passive === 'boolean' ? { passive: rule.passive } : {}));
+        filled++;
+      }
+    } else if ($('recurring').checked) {
+      /* Wiederholung nachträglich eingeschaltet */
+      const r = { id: uid(), type: data.type, cat: data.cat, amount, note: data.note, day: +data.date.slice(8), next: addM(data.date.slice(0, 7), 1) };
+      if (data.type === 'income') r.passive = data.passive;
+      S.rules.push(r); U.sel.rule = r.id;
+    }
   } else {
     if (S.demo) { S.entries = []; S.rules = []; S.goals = []; S.assets = []; S.settings.startSavings = 0; S.demo = false; setTimeout(() => toast('Beispieldaten entfernt, deine Buchung ist gespeichert'), 2300); }
     const entry = Object.assign({ id: uid() }, data);
@@ -1223,8 +1240,13 @@ form.addEventListener('submit', e => {
     }
     S.entries.push(entry);
   }
-  closeSheet(); U.ym = data.date.slice(0, 7); render();
-  toast(U.sel ? 'Änderung gespeichert' : `${TYPE[data.type].one} gespeichert`);
+  const before = S.entries.length;
+  const isRule = !!(U.sel ? U.sel.rule : $('recurring').checked);
+  /* Bei monatlichen Buchungen in der Vergangenheit: heutigen Stand zeigen, nicht den Startmonat */
+  U.ym = isRule && data.date.slice(0, 7) < ymNow() ? ymNow() : data.date.slice(0, 7);
+  closeSheet(); render();
+  filled += S.entries.length - before;
+  toast(filled > 0 ? `${filled} ${filled === 1 ? 'Monat' : 'Monate'} bis heute nachgebucht` : U.sel ? 'Änderung gespeichert' : `${TYPE[data.type].one} gespeichert`);
 });
 $('del').onclick = () => {
   if (!U.sel) return;

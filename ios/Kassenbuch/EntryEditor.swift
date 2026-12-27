@@ -111,14 +111,16 @@ struct EntryEditor: View {
                 Section {
                     DatePicker("Datum", selection: $date, displayedComponents: .date)
                     TextField("Notiz (optional)", text: $note)
-                    if editing == nil {
-                        Toggle("Jeden Monat wiederholen", isOn: $repeatMonthly)
-                    } else if editing?.ruleID != nil {
+                    if editing?.ruleID != nil {
                         Label("Monatliche Buchung", systemImage: "repeat").foregroundStyle(.secondary)
+                    } else {
+                        Toggle("Jeden Monat wiederholen", isOn: $repeatMonthly)
                     }
                 } footer: {
-                    if editing == nil {
-                        Text("Für feste Posten wie Gehalt, Miete oder Sparplan. Die Buchung wird dann jeden Monat automatisch angelegt.")
+                    if editing?.ruleID != nil {
+                        Text("Verlegst du das Datum nach vorne, werden die Monate bis heute automatisch nachgebucht.")
+                    } else {
+                        Text("Für feste Posten wie Gehalt, Miete oder Sparplan. Die Buchung wird dann jeden Monat bis heute angelegt, auch rückwirkend.")
                     }
                 }
 
@@ -175,6 +177,23 @@ struct EntryEditor: View {
                 rule.amount = amount
                 rule.note = trimmed
                 rule.passiveFlag = passiveFlag
+                rule.day = Calendar.current.component(.day, from: date)
+                // Startdatum nach vorne verlegt: fehlende Monate davor nachbuchen
+                let own = (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.ruleID == rid }))) ?? []
+                let first = own.filter { $0.uid != e.uid }.map { YM($0.date) }.min() ?? YM.now.adding(1)
+                var ym = YM(date).adding(1)
+                while ym < first && ym <= .now {
+                    context.insert(Entry(kind: kind, cat: cat, amount: amount, date: ym.date(day: rule.day),
+                                         note: trimmed, ruleID: rid, passive: passiveFlag))
+                    ym = ym.adding(1)
+                }
+            } else if repeatMonthly {
+                // Wiederholung nachträglich eingeschaltet
+                let rule = RecurringRule(kind: kind, cat: cat, amount: amount, note: trimmed,
+                                         day: Calendar.current.component(.day, from: date),
+                                         nextMonth: YM(date).adding(1).firstDay, passive: passiveFlag)
+                context.insert(rule)
+                e.ruleID = rule.uid
             }
         } else {
             if demo {
@@ -194,8 +213,10 @@ struct EntryEditor: View {
             context.insert(Entry(kind: kind, cat: cat, amount: amount, date: date, note: trimmed, ruleID: ruleID, passive: passiveFlag))
         }
         try? context.save()
-        if editing == nil { Recurring.materialize(context) }
-        state.month = YM(date)
+        Recurring.materialize(context)
+        // Bei monatlichen Buchungen in der Vergangenheit den heutigen Stand zeigen
+        let monthly = editing?.ruleID != nil || repeatMonthly
+        state.month = monthly && YM(date) < .now ? .now : YM(date)
         dismiss()
     }
 }
