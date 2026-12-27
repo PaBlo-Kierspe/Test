@@ -88,6 +88,7 @@ struct HomeGoalBlock: View {
     @AppStorage("startSavings") private var startSavings = 0.0
     @AppStorage("wealthGoal") private var wealthGoal = 0.0
     @AppStorage("passiveGoal") private var passiveGoal = 0.0
+    @Query private var rules: [RecurringRule]
     @State private var editing = false
 
     private var goal: Double { kind == .wealth ? wealthGoal : passiveGoal }
@@ -141,7 +142,7 @@ struct HomeGoalBlock: View {
     @ViewBuilder private var details: some View {
         switch kind {
         case .wealth:
-            let g = HomeGoals.wealth(goal: goal, entries: entries, assets: assets, startSavings: startSavings)
+            let g = HomeGoals.wealth(goal: goal, entries: entries, rules: rules, assets: assets, startSavings: startSavings)
             GoalBar(progress: g.progress, onDark: onDark)
             HStack {
                 Text("\(Fmt.pct(min(g.progress, 9.99))) erreicht")
@@ -153,9 +154,9 @@ struct HomeGoalBlock: View {
                 if g.rest <= 0 {
                     Text("Ziel erreicht! 🎉")
                 } else if let eta = g.eta, let n = g.monthsLeft {
-                    Text("Voraussichtlich erreicht **\(eta.title)** (in \(n) \(n == 1 ? "Monat" : "Monaten"), bei Ø \(Fmt.eur(g.rate)) Zuwachs im Monat)")
+                    Text("Voraussichtlich erreicht **\(eta.title)** (in \(n) \(n == 1 ? "Monat" : "Monaten"), bei Ø \(Fmt.eur(g.rate)) Zuwachs im Monat\(g.growth != 0 ? ": Sparen \(Fmt.eur(g.savingRate)), Wertzuwachs \(Fmt.eur(g.growth))" : ""))")
                 } else {
-                    Text("Datum folgt, sobald dein Vermögen wächst.")
+                    Text("Datum folgt, sobald du sparst oder dein Vermögen wächst.")
                 }
             }
             .font(.footnote).opacity(0.8)

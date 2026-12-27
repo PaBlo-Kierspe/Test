@@ -632,13 +632,43 @@ const HG = {
   wealth: { key: 'wealthGoal', label: 'Ziel Gesamtvermögen', unit: '', ph: '250.000' },
   passive: { key: 'passiveGoal', label: 'Ziel passive Einnahmen', unit: ' im Monat', ph: '1.500' }
 };
+/* Ø Sparrate im Monat: Durchschnitt seit der ersten passenden Sparbuchung (höchstens 12 Monate),
+   mindestens aber die Summe der monatlichen Spar-Daueraufträge. */
+function savingRate(match) {
+  const now = ymNow();
+  const list = S.entries.filter(e => e.type === 'saving' && match(e) && e.date.slice(0, 7) <= now);
+  const planned = S.rules.filter(r => r.type === 'saving' && match(r)).reduce((a, r) => a + r.amount, 0);
+  if (!list.length) return { rate: planned, avg: 0, planned, months: 0 };
+  const first = list.reduce((m, e) => e.date < m ? e.date : m, now).slice(0, 7);
+  const months = Math.min(12, mDiff(first, now) + 1);
+  const from = addM(now, 1 - months);
+  const avg = list.filter(e => e.date.slice(0, 7) >= from).reduce((a, e) => a + e.amount, 0) / months;
+  return { rate: Math.max(avg, planned), avg, planned, months };
+}
+/* Ø Wertzuwachs der Vermögenswerte im Monat (Wert minus Schulden), aus dem erfassten Verlauf */
+function assetGrowth() {
+  const now = ymNow();
+  let g = 0;
+  for (const a of S.assets) {
+    const h = (a.history || []).slice().sort((x, y) => x.d < y.d ? -1 : 1);
+    if (h.length < 2) continue;
+    const firstYm = h[0].d.slice(0, 7);
+    const months = Math.min(12, mDiff(firstYm, now));
+    if (months < 1) continue;
+    const a0 = assetAt(a, addM(now, -months)), a1 = assetAt(a, now);
+    g += ((a1.v - a1.debt) - (a0.v - a0.debt)) / months;
+  }
+  return g;
+}
 function wealthGoalInfo() {
   const now = ymNow(), goal = S.settings.wealthGoal || 0;
-  const cur = wealthAt(now).total, before = wealthAt(addM(now, -12)).total;
-  const rate = (cur - before) / 12;
+  const cur = wealthAt(now).total;
+  const sav = S.settings.wealthSavings !== false ? savingRate(() => true).rate : 0;
+  const grow = assetGrowth();
+  const rate = sav + grow;
   const rest = Math.max(0, goal - cur);
   const n = rest > 0 && rate > 0 ? Math.ceil(rest / rate) : null;
-  return { goal, cur, p: goal ? Math.max(0, cur / goal) : 0, rest, rate, n, eta: n !== null ? addM(now, n) : null };
+  return { goal, cur, p: goal ? Math.max(0, cur / goal) : 0, rest, rate, sav, grow, n, eta: n !== null ? addM(now, n) : null };
 }
 function passiveInfo() {
   const now = ymNow(), goal = S.settings.passiveGoal || 0;
@@ -673,7 +703,7 @@ function goalBlock(kind, onDark) {
       <div class="row"><span>${g.label} <b>${fmt(w.goal)}</b></span><button class="chip" data-act="sethgoal" data-k="wealth">Ändern</button></div>
       ${goalBar(w.p, onDark)}
       <div class="row"><span class="gsub">${Math.round(w.p * 100)} % erreicht</span><span class="gsub">${w.rest > 0 ? `noch ${fmt(w.rest)}` : '✓ Ziel erreicht'}</span></div>
-      ${w.rest > 0 ? `<span class="gsub">${w.eta ? `Voraussichtlich erreicht <b>${esc(mLong(w.eta))}</b> · bei Ø ${fmt(w.rate)} Zuwachs im Monat` : 'Datum folgt, sobald dein Vermögen wächst.'}</span>` : ''}
+      ${w.rest > 0 ? `<span class="gsub">${w.eta ? `Voraussichtlich erreicht <b>${esc(mLong(w.eta))}</b> · bei Ø ${fmt(w.rate)} Zuwachs im Monat${w.grow ? ` (Sparen ${fmt(w.sav)}, Wertzuwachs ${fmt(w.grow)})` : ''}` : 'Datum folgt, sobald du sparst oder dein Vermögen wächst.'}</span>` : ''}
     </div>`;
   }
   const pi = passiveInfo();
@@ -806,8 +836,7 @@ function goalStats(g) {
   const now = ymNow();
   const ofCat = e => e.type === 'saving' && (g.cat === 'all' || e.cat === g.cat);
   const bal = g.cat === 'all' ? savingsUntil(now) : S.entries.filter(e => ofCat(e) && e.date.slice(0, 7) <= now).reduce((a, e) => a + e.amount, 0);
-  const monthSum = ym => S.entries.filter(e => ofCat(e) && e.date.startsWith(ym)).reduce((a, e) => a + e.amount, 0);
-  const rate = ([1, 2, 3].reduce((a, i) => a + monthSum(addM(now, -i)), 0) / 3) || monthSum(now);
+  const rate = savingRate(e => g.cat === 'all' || e.cat === g.cat).rate;
   const rest = Math.max(0, g.target - bal);
   const n = rest > 0 && rate > 0 ? Math.ceil(rest / rate) : null;
   const eta = rest <= 0 ? null : n !== null ? addM(now, n) : null;

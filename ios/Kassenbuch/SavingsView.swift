@@ -7,6 +7,7 @@ struct SavingsView: View {
     @Query(sort: \Entry.date) private var entries: [Entry]
     @Query(sort: \SavingsGoal.createdAt) private var goals: [SavingsGoal]
     @Query(sort: \Asset.createdAt) private var assets: [Asset]
+    @Query private var rules: [RecurringRule]
     @Environment(ProStore.self) private var store
     @AppStorage("startSavings") private var startSavings = 0.0
     @State private var editingGoal: GoalTarget?
@@ -77,7 +78,7 @@ struct SavingsView: View {
                         }
                     }
                     ForEach(goals) { g in
-                        GoalCard(goal: g, stats: Goals.stats(for: g, entries: entries, startSavings: startSavings)) {
+                        GoalCard(goal: g, stats: Goals.stats(for: g, entries: entries, rules: rules, startSavings: startSavings)) {
                             editingGoal = .edit(g)
                         }
                     }

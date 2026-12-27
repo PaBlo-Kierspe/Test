@@ -165,6 +165,44 @@ extension Array where Element == Entry {
     }
 }
 
+// MARK: - Sparrate und Wertzuwachs
+
+struct SavingRate {
+    var rate: Double      // für Prognosen: max(Ø, geplante Daueraufträge)
+    var average: Double
+    var planned: Double
+}
+
+enum Rates {
+    /// Ø Sparrate seit der ersten passenden Sparbuchung (höchstens 12 Monate),
+    /// mindestens aber die Summe der monatlichen Spar-Daueraufträge.
+    static func saving(entries: [Entry], rules: [RecurringRule], scope: String = "all") -> SavingRate {
+        let now = YM.now
+        func match(_ catRaw: String) -> Bool { scope == "all" || catRaw == scope }
+        let list = entries.filter { $0.kind == .saving && match($0.catRaw) && YM($0.date) <= now }
+        let planned = rules.filter { $0.kind == .saving && match($0.catRaw) }.reduce(0) { $0 + $1.amount }
+        guard let firstDate = list.map(\.date).min() else { return SavingRate(rate: planned, average: 0, planned: planned) }
+        let months = min(12, YM(firstDate).months(until: now) + 1)
+        let from = now.adding(1 - months)
+        let avg = list.filter { YM($0.date) >= from }.reduce(0) { $0 + $1.amount } / Double(months)
+        return SavingRate(rate: max(avg, planned), average: avg, planned: planned)
+    }
+
+    /// Ø Wertzuwachs der Vermögenswerte (Wert minus Schulden) im Monat aus dem Verlauf.
+    static func assetGrowth(_ assets: [Asset]) -> Double {
+        let now = YM.now
+        var g = 0.0
+        for a in assets where a.history.count >= 2 {
+            guard let first = a.history.map(\.date).min() else { continue }
+            let months = min(12, YM(first).months(until: now))
+            guard months >= 1 else { continue }
+            let a0 = a.at(now.adding(-months)), a1 = a.at(now)
+            g += ((a1.value - a1.debt) - (a0.value - a0.debt)) / Double(months)
+        }
+        return g
+    }
+}
+
 // MARK: - Sparziele
 
 struct GoalStats {
@@ -180,15 +218,13 @@ struct GoalStats {
 }
 
 enum Goals {
-    static func stats(for goal: SavingsGoal, entries: [Entry], startSavings: Double) -> GoalStats {
+    static func stats(for goal: SavingsGoal, entries: [Entry], rules: [RecurringRule], startSavings: Double) -> GoalStats {
         let now = YM.now
         func matches(_ e: Entry) -> Bool { e.kind == .saving && (goal.scope == "all" || e.catRaw == goal.scope) }
         let relevant = entries.filter(matches)
         let balance = (goal.scope == "all" ? startSavings : 0)
             + relevant.filter { YM($0.date) <= now }.reduce(0) { $0 + $1.amount }
-        func sum(_ ym: YM) -> Double { relevant.filter { ym.contains($0.date) }.reduce(0) { $0 + $1.amount } }
-        var rate = (1...3).map { sum(now.adding(-$0)) }.reduce(0, +) / 3
-        if rate <= 0 { rate = sum(now) }
+        let rate = Rates.saving(entries: entries, rules: rules, scope: goal.scope).rate
         let rest = max(0, goal.target - balance)
         var months: Int? = nil
         var eta: YM? = nil
@@ -238,6 +274,8 @@ struct HomeGoalStats {
     var progress: Double
     var rest: Double
     var rate: Double
+    var savingRate: Double
+    var growth: Double
     var monthsLeft: Int?
     var eta: YM?
 }
@@ -254,16 +292,17 @@ struct PassiveGoalStats {
 
 enum HomeGoals {
     /// Ziel Gesamtvermögen: Prognose aus dem Zuwachs der letzten 12 Monate.
-    static func wealth(goal: Double, entries: [Entry], assets: [Asset], startSavings: Double) -> HomeGoalStats {
+    static func wealth(goal: Double, entries: [Entry], rules: [RecurringRule], assets: [Asset], startSavings: Double) -> HomeGoalStats {
         let now = YM.now
         let cur = WealthCalc.at(now, entries: entries, assets: assets, startSavings: startSavings).total
-        let before = WealthCalc.at(now.adding(-12), entries: entries, assets: assets, startSavings: startSavings).total
-        let rate = (cur - before) / 12
+        let sav = Rates.saving(entries: entries, rules: rules).rate
+        let growth = Rates.assetGrowth(assets)
+        let rate = sav + growth
         let rest = max(0, goal - cur)
         var n: Int? = nil
         if rest > 0, rate > 0 { n = Int((rest / rate).rounded(.up)) }
         return HomeGoalStats(goal: goal, current: cur, progress: goal > 0 ? max(0, cur / goal) : 0,
-                             rest: rest, rate: rate, monthsLeft: n, eta: n.map { now.adding($0) })
+                             rest: rest, rate: rate, savingRate: sav, growth: growth, monthsLeft: n, eta: n.map { now.adding($0) })
     }
 
     /// Ziel passive Einnahmen: Ø der letzten bis zu 12 Monate seit der ersten Buchung.
