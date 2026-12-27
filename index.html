@@ -156,6 +156,18 @@ svg text { fill: var(--muted); font: 11px var(--font); }
 .item .n { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item .m { font-weight: 600; font-size: 15px; white-space: nowrap; }
 .pos { color: var(--inc); }
+.imphelp summary { cursor: pointer; font-weight: 600; font-size: 14px; padding: 6px 0; }
+.imphelp ul { padding-left: 18px; margin: 6px 0; }
+.implist { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.impitem { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 10px 12px; }
+.impitem + .impitem { border-top: 1px solid var(--line); }
+.impitem input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--inc); }
+.impitem .impmain { min-width: 0; display: flex; flex-direction: column; cursor: pointer; }
+.impitem .t { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.impitem .n { color: var(--muted); font-size: 12px; }
+.impitem .m { font-weight: 600; font-size: 14px; white-space: nowrap; }
+.impitem .impcat { grid-column: 2 / -1; padding: 6px 10px; font-size: 16px; height: auto; }
+.impitem.off { opacity: .5; }
 .tag { font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding: 2px 6px; border-radius: 6px; background: var(--chip); color: var(--muted); }
 .empty { text-align: center; color: var(--muted); padding: 34px 16px; display: flex; flex-direction: column; gap: 6px; align-items: center; }
 .empty b { color: var(--fg); font-size: 16px; }
@@ -322,6 +334,7 @@ nav.tabs button[aria-current="page"] { color: var(--fg); }
 </div>
 <div class="toast" id="toast" role="status"></div>
 <input type="file" id="importfile" accept="application/json,.json" hidden>
+<input type="file" id="csvfile" accept=".csv,.txt,.pdf,text/csv,text/plain,text/comma-separated-values,application/vnd.ms-excel,application/pdf" hidden>
 
 <script>
 (() => {
@@ -795,7 +808,7 @@ function viewList() {
   const f = [['all', 'Alle'], ['income', 'Einnahmen'], ['passive', 'Passive Einnahmen'], ['expense', 'Ausgaben'], ['saving', 'Ersparnisse']];
   const t = sums(list);
   const groups = {}; list.forEach(e => (groups[e.date] = groups[e.date] || []).push(e));
-  return `${banner()}<div class="chips" role="group" aria-label="Filter">${f.map(([k, n]) => `<button class="chip" data-act="filter" data-f="${k}" aria-pressed="${U.filter === k}">${n}</button>`).join('')}</div>
+  return `${banner()}<div class="chips" role="group" aria-label="Filter">${f.map(([k, n]) => `<button class="chip" data-act="filter" data-f="${k}" aria-pressed="${U.filter === k}">${n}</button>`).join('')}<button class="chip" data-act="impcsv">⇪ Import</button></div>
   <div class="tiles">
     <div class="tile"><span class="lbl"><i class="dot" style="background:var(--inc)"></i>Ein</span><span class="val">${fmt(t.income)}</span></div>
     <div class="tile"><span class="lbl"><i class="dot" style="background:var(--exp)"></i>Aus</span><span class="val">${fmt(t.expense)}</span></div>
@@ -987,7 +1000,13 @@ function viewSave() {
 }
 
 function viewMore() {
+  if (U.imp) return importView();
   return `<section class="card">
+    <h2>Umsätze importieren</h2>
+    <p class="sub">Lade die Umsätze aus deinem Online-Banking als <b>CSV-Datei</b>. Die App erkennt Datum, Betrag und Empfänger, schlägt Kategorien vor und überspringt Buchungen, die schon da sind. Die Datei bleibt auf deinem Gerät.</p>
+    <button class="btn primary" data-act="impcsv">CSV-Datei wählen</button>
+  </section>
+  <section class="card">
     <h2>Ersparnisse</h2>
     <div class="two">
       <div class="field" style="grid-column:1/-1"><label for="start">Startguthaben (bereits Erspartes vor Beginn, €)</label><input class="input" id="start" inputmode="decimal" value="${String(S.settings.startSavings).replace('.', ',')}"></div>
@@ -1127,11 +1146,25 @@ main.addEventListener('click', e => {
     saveFile(`finanziell-frei-${today()}.csv`, '﻿' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n'), 'text/csv');
   }
   if (act === 'import') $('importfile').click();
+  if (act === 'impcsv') $('csvfile').click();
+  if (act === 'impcancel') { U.imp = null; render(); }
+  if (act === 'impall' || act === 'impnone') { U.imp.items.forEach(x => { x.on = act === 'impall'; }); render(); }
+  if (act === 'impsave') importSave();
 });
 
 main.addEventListener('change', e => {
+  const d = e.target.dataset;
+  if (d.impon !== undefined) { U.imp.items[+d.impon].on = e.target.checked; const y = window.scrollY; render(); window.scrollTo(0, y); return; }
+  if (d.impcat !== undefined) { U.imp.items[+d.impcat].tc = e.target.value; const y = window.scrollY; render(); window.scrollTo(0, y); return; }
+  if (d.impcol !== undefined) { U.imp.map[d.impcol] = +e.target.value; IMP.build(U.imp); const y = window.scrollY; render(); window.scrollTo(0, y); return; }
   if (e.target.id === 'wsav') { S.settings.wealthSavings = e.target.checked; render(); return; }
   if (e.target.name === 'atype') { const f = $('adebtfield'); if (f) f.hidden = !assetType(e.target.value).debt; }
+});
+$('csvfile').addEventListener('change', async ev => {
+  const f = ev.target.files[0]; if (!f) return;
+  try { await IMP.load(f); } catch (e) { U.imp = { error: 'empty', file: f.name }; }
+  U.tab = 'more'; render(); window.scrollTo(0, 0);
+  ev.target.value = '';
 });
 $('importfile').addEventListener('change', async ev => {
   const f = ev.target.files[0]; if (!f) return;
@@ -1154,6 +1187,218 @@ async function saveFile(name, text, type) {
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     return true;
   } catch (e) { return false; }
+}
+
+/* ---------- Import: CSV-Umsätze aus dem Online-Banking ---------- */
+const IMP = {};
+IMP.decode = buf => {
+  let t;
+  try { t = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { t = new TextDecoder('windows-1252').decode(buf); }
+  return t.replace(/^\uFEFF/, '');
+};
+IMP.delim = text => {
+  const lines = text.split(/\r?\n/).filter(l => l.trim()).slice(0, 40);
+  let best = ';', score = -1;
+  for (const d of [';', ',', '\t', '|']) {
+    const counts = lines.map(l => IMP.split(l, d).length).filter(n => n > 1);
+    if (!counts.length) continue;
+    const top = Math.max(...counts), s = counts.filter(n => n === top).length * top;
+    if (s > score) { score = s; best = d; }
+  }
+  return best;
+};
+IMP.split = (line, d) => IMP.parse(line, d)[0] || [];
+IMP.parse = (text, d) => {
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; }
+      else f += c;
+    } else if (c === '"' && f.trim() === '') { q = true; f = ''; }
+    else if (c === d) { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(f); f = ''; if (row.some(x => x.trim() !== '')) rows.push(row); row = [];
+    } else f += c;
+  }
+  row.push(f); if (row.some(x => x.trim() !== '')) rows.push(row);
+  return rows.map(r => r.map(x => x.trim()));
+};
+IMP.norm = s => String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/\s+/g, ' ').trim();
+IMP.COLS = {
+  date: [/^buchungs?(tag|datum)/, /^buchung$/, /^booking/, /^datum/, /^date/, /buchungstag/, /^valuta|^wertstellung|^value date/],
+  amount: [/^betrag/, /^umsatz(?! ?art)/, /^amount/, /^brutto/, /betrag/],
+  credit: [/^haben|^gutschrift|^eingang|^credit/],
+  debit: [/^soll|^lastschrift|^ausgang|^debit/],
+  payee: [/beguenstigt|empfaenger|payee|^glaeubiger/],
+  payer: [/zahlungspflichtig|auftraggeber|absender|^payer/],
+  name: [/^name|partner|gegenseite|counterparty/],
+  purpose: [/verwendungszweck/, /^zweck/, /^beschreibung/, /^description/, /payment reference|^reference/, /^details/, /^text/],
+  btext: [/^buchungstext/, /^vorgang/, /^umsatzart|^umsatztyp/, /^transaktionstyp|^type$/]
+};
+IMP.detect = rows => {
+  let hi = 0, best = -1;
+  for (let i = 0; i < Math.min(rows.length, 30); i++) {
+    const h = rows[i].map(IMP.norm);
+    let s = 0;
+    for (const k of ['date', 'amount', 'name', 'payee', 'payer', 'purpose', 'credit', 'debit']) if (h.some(x => IMP.COLS[k].some(re => re.test(x)))) s++;
+    if (s > best) { best = s; hi = i; }
+  }
+  const h = rows[hi].map(IMP.norm), used = new Set(), map = {};
+  for (const k of ['date', 'amount', 'credit', 'debit', 'payee', 'payer', 'name', 'purpose', 'btext']) {
+    for (const re of IMP.COLS[k]) {
+      const shared = k === 'payer' && map.payee !== undefined && re.test(h[map.payee]);
+      if (shared) { map.payer = map.payee; break; }
+      const i = h.findIndex((x, j) => !used.has(j) && re.test(x) && !/saldo|waehrung|currency|kontostand|ursprung|original|fremd/.test(x));
+      if (i >= 0) { map[k] = i; used.add(i); break; }
+    }
+  }
+  if (map.amount === undefined && map.credit === undefined && map.debit === undefined) {
+    /* ohne Überschrift: Spalten am Inhalt erkennen */
+    const sample = rows.slice(hi + 1, hi + 20);
+    const col = test => rows[hi].findIndex((_, j) => sample.filter(r => test(r[j] || '')).length >= Math.max(1, sample.length * .6));
+    if (map.date === undefined) map.date = col(v => !!IMP.date(v));
+    map.amount = col(v => /^[+-]?[\d.,]+\s*€?$/.test(v) && /[.,]\d{2}\s*€?$/.test(v));
+  }
+  return { header: hi, map, headers: rows[hi] };
+};
+IMP.date = v => {
+  v = String(v || '').trim(); let m;
+  if ((m = v.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})/))) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${pad(+m[2])}-${pad(+m[1])}`; }
+  if ((m = v.match(/^(\d{4})-(\d{2})-(\d{2})/))) return `${m[1]}-${m[2]}-${m[3]}`;
+  if ((m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/))) return `${m[3]}-${pad(+m[2])}-${pad(+m[1])}`;
+  return null;
+};
+IMP.amt = v => {
+  let s = String(v || '').replace(/[€\s]|EUR/gi, '');
+  if (!s) return NaN;
+  let neg = false;
+  if (/-$/.test(s)) { neg = true; s = s.slice(0, -1); }
+  if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
+  const lc = s.lastIndexOf(','), ld = s.lastIndexOf('.');
+  if (lc > ld) s = s.replace(/\./g, '').replace(',', '.');
+  else if (ld > lc && lc >= 0) s = s.replace(/,/g, '');
+  else if (lc < 0 && /^[+-]?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  const n = Number(s);
+  return isNaN(n) ? NaN : neg ? -n : n;
+};
+IMP.RULES = [
+  ['income', 'kindergeld', /kindergeld|familienkasse/],
+  ['income', 'gehalt', /lohn|gehalt|bezuege|besoldung|salary|entgelt/],
+  ['income', 'zinsen', /zins|interest|abschluss/],
+  ['income', 'dividende', /dividend|ausschuettung|ertraegnis|ertrag/],
+  ['income', 'miete_ein', /miete|mieter|nebenkostenvorauszahlung/],
+  ['saving', 'etf', /sparplan|wertpapier|depot|\betf\b|trade republic|scalable|traderepublic|fondsdepot|degiro|flatex|smartbroker|finanzen\.net zero/],
+  ['saving', 'tagesgeld', /tagesgeld|festgeld|sparkonto|sparbuch|ueberweisung an mich|umbuchung/],
+  ['saving', 'rente', /riester|ruerup|\bbav\b|altersvorsorge|rentenversicherung privat/],
+  ['expense', 'wohnen', /miete|wohnung|hausgeld|nebenkosten|stadtwerke|strom|\bgas\b|vattenfall|\beon\b|e\.on|enbw|rwe|grundsteuer|muellgebuehr|wasser/],
+  ['expense', 'lebensmittel', /rewe|edeka|aldi|lidl|netto|penny|kaufland|\bnorma\b|\breal\b|tegut|globus|\bdm\b|rossmann|mueller|baecker|backerei|metzger|supermarkt|denns|alnatura|bio company|hellofresh|picnic|flink/],
+  ['expense', 'mobil', /tank|aral|shell|esso|\bjet\b|\btotal\b|\bavia\b|agip|db vertrieb|deutsche bahn|bahn|bvg|mvg|hvv|vbb|rmv|vrr|kvb|uber|bolt|free now|parken|parkhaus|kfz|adac|werkstatt|\batu\b|sixt|flixbus|deutschlandticket|lufthansa|ryanair|eurowings|share now|\bmiles\b/],
+  ['expense', 'versich', /versicherung|allianz|huk|axa|ergo|debeka|generali|signal iduna|devk|r\+v|lvm|cosmos|wgv|zurich|gothaer|barmenia|provinzial|haftpflicht/],
+  ['expense', 'gesund', /apotheke|arzt|zahnarzt|praxis|klinik|physio|optiker|fielmann|krankenhaus|doctolib/],
+  ['expense', 'abos', /netflix|spotify|amazon prime|prime video|disney|dazn|\bsky\b|youtube|apple\.com|itunes|google|icloud|telekom|vodafone|\bo2\b|telefonica|1&1|congstar|freenet|rundfunk|beitragsservice|\bgez\b|fitness|mcfit|urban sports|clever fit|audible|microsoft|adobe|chatgpt|openai|patreon|zeitung|\babo\b|abonnement/],
+  ['expense', 'freizeit', /restaurant|lieferando|wolt|uber eats|kino|cinema|cinemaxx|eventim|ticket|hotel|booking\.com|airbnb|urlaub|reise|steam|playstation|nintendo|\bbar\b|\bcafe\b|starbucks|mcdonald|burger king|kfc|thalia|zalando|amazon|ikea|mediamarkt|saturn|\botto\b/]
+];
+IMP.guess = (name, purpose, amount) => {
+  const t = IMP.norm(name + ' ' + purpose), mem = (S.settings.catMemory || {})[IMP.norm(name)];
+  if (mem) { const [type, cat] = mem.split(':'); if ((type === 'income') === (amount > 0)) return { type, cat }; }
+  for (const [type, cat, re] of IMP.RULES) {
+    if (type === 'income' && amount <= 0) continue;
+    if (type !== 'income' && amount > 0) continue;
+    if (re.test(t)) return { type, cat };
+  }
+  return amount > 0 ? { type: 'income', cat: 'sonst_ein' } : { type: 'expense', cat: 'sonst_aus' };
+};
+IMP.build = imp => {
+  const { map } = imp, out = [];
+  const seen = new Map(S.entries.map(e => [`${e.date}|${e.type === 'income' ? 1 : -1}|${e.amount.toFixed(2)}`, true]));
+  for (const r of imp.rows.slice(imp.header + 1)) {
+    const date = IMP.date(r[map.date]);
+    let amount = map.amount !== undefined && map.amount >= 0 ? IMP.amt(r[map.amount]) : NaN;
+    if (isNaN(amount)) {
+      const c = IMP.amt(r[map.credit]), d = IMP.amt(r[map.debit]);
+      if (!isNaN(c) && c !== 0) amount = Math.abs(c); else if (!isNaN(d) && d !== 0) amount = -Math.abs(d);
+    }
+    if (!date || isNaN(amount) || amount === 0) continue;
+    const col = k => map[k] !== undefined && map[k] >= 0 ? r[map[k]] || '' : '';
+    const name = (amount < 0 ? col('payee') || col('payer') : col('payer') || col('payee')) || col('name'), purpose = map.purpose >= 0 ? r[map.purpose] || '' : '';
+    const g = IMP.guess(name, purpose + ' ' + col('btext'), amount);
+    const note = [name, purpose || col('btext')].filter(Boolean).join(' · ').replace(/\s+/g, ' ').slice(0, 60);
+    const dup = seen.has(`${date}|${amount > 0 ? 1 : -1}|${Math.abs(amount).toFixed(2)}`);
+    out.push({ date, amount: Math.round(Math.abs(amount) * 100) / 100, sign: amount > 0 ? 1 : -1, name, note, tc: `${g.type}:${g.cat}`, on: !dup, dup });
+  }
+  out.sort((a, b) => a.date < b.date ? 1 : -1);
+  imp.items = out;
+};
+IMP.load = async file => {
+  const name = file.name || '';
+  if (/\.pdf$/i.test(name) || file.type === 'application/pdf') {
+    U.imp = { error: 'pdf', file: name }; return;
+  }
+  const text = IMP.decode(await file.arrayBuffer());
+  const d = IMP.delim(text), rows = IMP.parse(text, d);
+  if (rows.length < 2) { U.imp = { error: 'empty', file: name }; return; }
+  const det = IMP.detect(rows);
+  U.imp = { file: name, rows, header: det.header, headers: det.headers, map: det.map };
+  IMP.build(U.imp);
+};
+const catOptions = sel => ['income', 'expense', 'saving'].map(t => `<optgroup label="${TYPE[t].name}">${CATS[t].map(c => `<option value="${t}:${c.id}"${sel === `${t}:${c.id}` ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>`).join('');
+function importView() {
+  const imp = U.imp;
+  const help = `<details class="imphelp"><summary>So bekommst du die CSV-Datei von deiner Bank</summary>
+    <p class="sub">Im Online-Banking (meist im Browser, nicht in der Banking-App) die Umsätze öffnen, Zeitraum wählen und <b>Export → CSV</b> tippen. Die Datei landet in der Dateien-App unter „Downloads“.</p>
+    <ul class="sub"><li><b>Sparkasse, Volksbank:</b> Umsätze → Export → „CSV-CAMT“ oder „CSV“</li><li><b>ING:</b> Umsatzanzeige → Export → CSV</li><li><b>DKB, comdirect, Consorsbank:</b> Umsätze → CSV-Export</li><li><b>N26:</b> Profil → Kontoauszüge → CSV</li><li><b>PayPal:</b> Aktivitäten → Kontoauszüge → CSV</li></ul></details>`;
+  if (imp.error) {
+    const msg = imp.error === 'pdf'
+      ? 'PDF-Kontoauszüge kann die App nicht zuverlässig lesen. Lade die Umsätze bitte als <b>CSV-Datei</b> herunter.'
+      : 'In dieser Datei wurden keine Umsätze gefunden. Ist es eine CSV-Datei aus dem Online-Banking?';
+    return `<section class="card" id="impcard"><h2>Kontoauszug importieren</h2><p class="sub" style="color:var(--neg)">${msg}</p>${help}
+      <div class="btnrow"><button class="btn" data-act="impcancel">Abbrechen</button><button class="btn primary" data-act="impcsv">Andere Datei wählen</button></div></section>`;
+  }
+  const items = imp.items, on = items.filter(x => x.on), dups = items.filter(x => x.dup).length;
+  const sumIn = on.filter(x => x.tc.startsWith('income')).reduce((a, x) => a + x.amount, 0);
+  const sumOut = on.filter(x => !x.tc.startsWith('income')).reduce((a, x) => a + x.amount, 0);
+  const colSel = (k, label) => `<div class="field"><label for="impc-${k}">${label}</label><select class="input" id="impc-${k}" data-impcol="${k}"><option value="-1">–</option>${imp.headers.map((h, i) => `<option value="${i}"${imp.map[k] === i ? ' selected' : ''}>${esc(h || 'Spalte ' + (i + 1))}</option>`).join('')}</select></div>`;
+  const range = items.length ? `${dShort(items[items.length - 1].date)} – ${dShort(items[0].date)}` : '';
+  return `<section class="card" id="impcard">
+    <div class="row"><h2>Kontoauszug importieren</h2><span class="sub">${esc(imp.file)}</span></div>
+    ${items.length ? `<p class="sub"><b style="color:var(--fg)">${items.length} Umsätze</b> erkannt · ${esc(range)}${dups ? ` · ${dups} schon vorhanden (abgewählt)` : ''}</p>`
+      : `<p class="sub" style="color:var(--neg)">Keine Umsätze erkannt. Bitte ordne unten die Spalten zu.</p>`}
+    <details class="imphelp"${items.length ? '' : ' open'}><summary>Spalten zuordnen</summary>
+      <div class="two">${colSel('date', 'Datum')}${colSel('amount', 'Betrag')}${(imp.map.payee !== undefined || imp.map.payer !== undefined ? colSel('payee', 'Empfänger') + colSel('payer', 'Auftraggeber') : colSel('name', 'Name / Empfänger'))}${colSel('purpose', 'Verwendungszweck')}</div>
+      ${imp.map.credit >= 0 || imp.map.debit >= 0 ? `<div class="two">${colSel('credit', 'Haben (Eingang)')}${colSel('debit', 'Soll (Ausgang)')}</div>` : ''}
+    </details>
+    ${items.length ? `<div class="btnrow"><button class="chip" data-act="impall">Alle wählen</button><button class="chip" data-act="impnone">Keine</button></div>
+    <div class="implist">${items.map((x, i) => `<div class="impitem${x.on ? '' : ' off'}">
+      <input type="checkbox" id="imp-${i}" data-impon="${i}"${x.on ? ' checked' : ''} aria-label="Übernehmen">
+      <label for="imp-${i}" class="impmain"><span class="t">${esc(x.note || '–')}</span><span class="n">${esc(dShort(x.date))}${x.dup ? ' · <span class="tag">schon vorhanden</span>' : ''}</span></label>
+      <span class="m" style="color:${x.sign > 0 ? 'var(--inc)' : 'var(--fg)'}">${x.sign > 0 ? '+' : '−'} ${fmt(x.amount)}</span>
+      <select class="input impcat" data-impcat="${i}" aria-label="Kategorie">${catOptions(x.tc)}</select>
+    </div>`).join('')}</div>
+    <p class="sub">Ausgewählt: ${on.length} · Einnahmen ${fmt(sumIn)} · Ausgaben und Sparen ${fmt(sumOut)}. Kategorien merkt sich die App pro Empfänger für den nächsten Import.</p>` : ''}
+    <div class="btnrow"><button class="btn" data-act="impcancel">Abbrechen</button><button class="btn primary" data-act="impsave"${on.length ? '' : ' disabled'}>${on.length} ${on.length === 1 ? 'Buchung' : 'Buchungen'} übernehmen</button></div>
+    ${items.length ? '' : help}
+  </section>`;
+}
+function importSave() {
+  const imp = U.imp, mem = S.settings.catMemory = S.settings.catMemory || {};
+  if (S.demo) { S.entries = []; S.rules = []; S.goals = []; S.assets = []; S.settings.startSavings = 0; S.demo = false; }
+  let n = 0;
+  for (const x of imp.items) {
+    if (!x.on) continue;
+    const [type, cat] = x.tc.split(':');
+    const e = { id: uid(), type, cat, amount: x.amount, date: x.date, note: x.note, src: 'import' };
+    if (type === 'income') e.passive = PASSIVE.includes(cat);
+    S.entries.push(e); n++;
+    if (x.name) mem[IMP.norm(x.name)] = x.tc;
+  }
+  const keys = Object.keys(mem); if (keys.length > 500) for (const k of keys.slice(0, keys.length - 500)) delete mem[k];
+  const latest = imp.items.filter(x => x.on).map(x => x.date).sort().pop();
+  U.imp = null;
+  if (latest) U.ym = latest.slice(0, 7);
+  U.tab = 'list'; U.filter = 'all'; render(); window.scrollTo(0, 0);
+  toast(`${n} ${n === 1 ? 'Buchung' : 'Buchungen'} importiert`);
 }
 
 let tt; function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2200); }

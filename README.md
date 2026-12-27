@@ -37,6 +37,7 @@ Pflichtseiten für den Store-Eintrag: [`support.html`](support.html) (Support-UR
 | Übersicht, Diagramme, Jahrestabelle, Suche | Gesamtvermögen mit Verlauf |
 | Monatliche Buchungen | Ziele für Gesamtvermögen und passive Einnahmen |
 | Ein Sparziel mit Prognose | Unbegrenzt viele Sparziele |
+| Umsätze aus dem Online-Banking als CSV importieren | |
 | Backup sichern und laden | CSV-Export, Sperre mit Face ID |
 
 ### Mit Mac (zum Entwickeln)
