@@ -52,6 +52,14 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    ImportButton()
+                } header: {
+                    Text("Umsätze importieren")
+                } footer: {
+                    Text("Im Online-Banking die Umsätze als CSV exportieren (Sparkasse, Volksbank, ING, DKB, comdirect, N26, PayPal …) und hier auswählen. Die App schlägt Kategorien vor und überspringt Buchungen, die schon da sind. PDF-Kontoauszüge werden nicht unterstützt.")
+                }
+
+                Section {
                     HStack {
                         Text("Startguthaben")
                         TextField("0", text: $startText)
